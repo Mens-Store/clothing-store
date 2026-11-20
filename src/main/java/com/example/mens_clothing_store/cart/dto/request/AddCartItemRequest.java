@@ -1,4 +1,4 @@
-package com.example.mens_clothing_store.cart.dto;
+package com.example.mens_clothing_store.cart.dto.request;
 
 import jakarta.validation.constraints.*;
 

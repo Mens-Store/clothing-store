@@ -1,0 +1,21 @@
+{
+  "name": "Классические брюки",
+  "description": "Мужские классические брюки",
+  "categoryId": 3,
+  "variants": [
+    {
+      "sku": "PANTS-BLACK-M",
+      "color": "BLACK",
+      "size": "M",
+      "price": 4500,
+      "quantity": 10
+    },
+    {
+      "sku": "PANTS-BLACK-L",
+      "color": "BLACK",
+      "size": "L",
+      "price": 4500,
+      "quantity": 8
+    }
+  ]
+}

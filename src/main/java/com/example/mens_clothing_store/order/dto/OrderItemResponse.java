@@ -1,4 +1,14 @@
 package com.example.mens_clothing_store.order.dto;
 
-public class OrderItemResponse {
-}
+import java.math.BigDecimal;
+
+public record OrderItemResponse(
+
+        Long id,
+        String productName,
+        String sku,
+        BigDecimal unitPrice,
+        Integer quantity,
+        BigDecimal subtotal
+
+) {}
