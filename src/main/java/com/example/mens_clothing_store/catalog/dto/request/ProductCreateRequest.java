@@ -1,25 +1,19 @@
-package com.example.mens_clothing_store.catalog.dto;
+package com.example.mens_clothing_store.catalog.dto.request;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public record ProductCreateRequest(
-
-        @NotBlank(message = "Название обязательно")
-        @Size(max = 150)
-        String name,
-
-        @Size(max = 5000)
+        @NotBlank String name,
         String description,
-
-        @NotNull(message = "Необходимо выбрать категорию")
-        @Positive
-        Long categoryId,
-
-        @NotNull
-        @DecimalMin(value = "0.01")
-        @Digits(integer = 10, fraction = 2)
-        BigDecimal basePrice
-
-) {}
+        @NotNull Long categoryId,
+        @NotNull @Positive BigDecimal basePrice,
+        @Valid List<ProductVariantCreateRequest> variants
+) {
+        public ProductCreateRequest {
+                variants = variants == null ? List.of() : List.copyOf(variants);
+        }
+}
