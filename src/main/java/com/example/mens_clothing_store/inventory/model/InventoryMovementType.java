@@ -5,5 +5,6 @@ public enum InventoryMovementType {
     SALE,
     RETURN,
     WRITE_OFF,
-    ADJUSTMENT
+    ADJUSTMENT_IN,
+    ADJUSTMENT_OUT
 }

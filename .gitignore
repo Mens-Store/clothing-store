@@ -38,3 +38,5 @@ build/
 *.env
 *.application-dev.yml
 *application-dev.yml
+uploads
+/uploads
