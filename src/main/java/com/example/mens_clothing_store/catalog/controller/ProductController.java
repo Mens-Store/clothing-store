@@ -1,7 +1,10 @@
 package com.example.mens_clothing_store.catalog.controller;
 
 import com.example.mens_clothing_store.catalog.dto.request.ProductCreateRequest;
+import com.example.mens_clothing_store.catalog.dto.request.ProductUpdateRequest;
+import com.example.mens_clothing_store.catalog.dto.request.ProductVariantCreateRequest;
 import com.example.mens_clothing_store.catalog.dto.response.ProductResponse;
+import com.example.mens_clothing_store.catalog.dto.response.ProductVariantResponse;
 import com.example.mens_clothing_store.catalog.service.ProductService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -41,5 +44,38 @@ public class ProductController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(response);
+    }
+
+    @GetMapping
+    public ResponseEntity<List<ProductResponse>> getAllProducts() {
+        return ResponseEntity.ok(productService.getAllProducts());
+    }
+
+    @GetMapping("/{productId}")
+    public ResponseEntity<ProductResponse> getProductById(
+            @PathVariable Long productId
+    ) {
+        return ResponseEntity.ok(
+                productService.getProductById(productId)
+        );
+    }
+
+    @PutMapping("/{productId}")
+    public ResponseEntity<ProductResponse> updateProduct(
+            @PathVariable Long productId,
+            @Valid @RequestBody ProductUpdateRequest changedProduct
+    ) {
+        return ResponseEntity.ok(
+                productService.updateProduct(productId, changedProduct)
+        );
+    }
+
+    @DeleteMapping("/{productId}")
+    public ResponseEntity<Void> deleteProductById(
+            @PathVariable Long productId
+    ) {
+        productService.deleteProductById(productId);
+
+        return ResponseEntity.noContent().build();
     }
 }

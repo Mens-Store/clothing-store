@@ -1,5 +1,6 @@
 package com.example.mens_clothing_store.catalog.model;
 
+import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -55,20 +56,9 @@ public class ProductVariant {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
-    @Column(name = "stock_quantity", nullable = false)
-    private Integer stockQuantity = 0;
-
-    @Column(name = "reserved_quantity", nullable = false)
-    private Integer reservedQuantity = 0;
-
-    @Column(name = "low_stock_threshold", nullable = false)
-    private Integer lowStockThreshold = 3;
-
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
-    @Transient
-    public int getAvailableQuantity() {
-        return stockQuantity - reservedQuantity;
-    }
+    @OneToOne(mappedBy = "variant", fetch = FetchType.LAZY)
+    private InventoryBalance inventoryBalance;
 }

@@ -6,6 +6,7 @@ import com.example.mens_clothing_store.catalog.dto.response.ProductVariantRespon
 import com.example.mens_clothing_store.catalog.model.ProductImage;
 import com.example.mens_clothing_store.catalog.model.Product;
 import com.example.mens_clothing_store.catalog.model.ProductVariant;
+import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -45,7 +46,7 @@ public class ProductMapper {
                 variant.getColor().getName(),
                 variant.getSize().getName(),
                 variant.getPrice(),
-                variant.getAvailableQuantity()
+                variant.getInventoryBalance().getStockQuantity()
         );
     }
 }

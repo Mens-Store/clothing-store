@@ -1,6 +1,7 @@
 package com.example.mens_clothing_store.catalog.service;
 
 import com.example.mens_clothing_store.catalog.dto.request.ProductCreateRequest;
+import com.example.mens_clothing_store.catalog.dto.request.ProductUpdateRequest;
 import com.example.mens_clothing_store.catalog.dto.response.ProductResponse;
 import com.example.mens_clothing_store.catalog.mapper.ProductMapper;
 import com.example.mens_clothing_store.catalog.model.Category;
@@ -8,7 +9,8 @@ import com.example.mens_clothing_store.catalog.model.Product;
 import com.example.mens_clothing_store.catalog.repository.CategoryRepository;
 import com.example.mens_clothing_store.catalog.repository.ProductRepository;
 import com.example.mens_clothing_store.common.exception.CategoryNotFoundException;
-import jakarta.transaction.Transactional;
+import com.example.mens_clothing_store.common.exception.ProductNotFoundException;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -71,5 +73,47 @@ public class ProductService {
         );
 
         return productMapper.toResponse(product);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductResponse> getAllProducts() {
+        return productRepository.findAll().stream()
+                .map(productMapper::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ProductResponse getProductById(Long productId) {
+        return productMapper.toResponse(productRepository.findById(productId)
+                .orElseThrow(() -> new ProductNotFoundException("Product not found")));
+    }
+
+    @Transactional
+    public ProductResponse updateProduct(Long productId, ProductUpdateRequest changedProduct) {
+
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ProductNotFoundException("Product not found"));
+
+        Category category = categoryRepository.findById(changedProduct.categoryId())
+                .orElseThrow(() ->
+                        new CategoryNotFoundException("Category not found"));
+
+        product.setName(changedProduct.name());
+        product.setDescription(changedProduct.description());
+        product.setCategory(category);
+        product.setBasePrice(changedProduct.basePrice());
+        product.setActive(changedProduct.active());
+        product.setUpdatedAt(LocalDateTime.now());
+
+        return productMapper.toResponse(product);
+    }
+
+    @Transactional
+    public void deleteProductById(Long productId) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() ->
+                        new ProductNotFoundException("Product not found"));
+
+        productRepository.delete(product);
     }
 }
