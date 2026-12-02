@@ -6,6 +6,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(
         name = "inventory_balances",
@@ -37,6 +39,9 @@ public class InventoryBalance {
 
     @Column(name = "low_stock_threshold", nullable = false)
     private Integer lowStockThreshold = 3;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal costPrice;
 
     @Version
     private Long version;

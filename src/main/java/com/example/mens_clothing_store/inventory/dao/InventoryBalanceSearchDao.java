@@ -6,7 +6,11 @@ import com.example.mens_clothing_store.catalog.model.ProductVariant;
 import com.example.mens_clothing_store.catalog.model.Size;
 import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
@@ -22,10 +26,11 @@ public class InventoryBalanceSearchDao {
         this.em = em;
     }
 
-    public List<InventoryBalance> findAllWithFilters(
+    public Page<InventoryBalance> findAllWithFilters(
             Long categoryId,
             Long sizeId,
-            String sku
+            String sku,
+            Pageable pageable
     ) {
         CriteriaBuilder cb = em.getCriteriaBuilder();
 
@@ -89,6 +94,67 @@ public class InventoryBalanceSearchDao {
                 cb.asc(variant.get("sku"))
         );
 
-        return em.createQuery(cq).getResultList();
+        TypedQuery<InventoryBalance> query = em.createQuery(cq);
+
+        query.setFirstResult((int) pageable.getOffset());
+        query.setMaxResults(pageable.getPageSize());
+
+        List<InventoryBalance> balances = query.getResultList();
+
+        CriteriaQuery<Long> countQuery =
+                cb.createQuery(Long.class);
+
+        Root<InventoryBalance> countRoot =
+                countQuery.from(InventoryBalance.class);
+
+        Join<InventoryBalance, ProductVariant> countVariant =
+                countRoot.join("variant");
+
+        Join<ProductVariant, Product> countProduct =
+                countVariant.join("product");
+
+        Join<Product, Category> countCategory =
+                countProduct.join("category");
+
+        Join<ProductVariant, Size> countSize =
+                countVariant.join("size");
+
+        List<Predicate> countPredicates = new ArrayList<>();
+
+        if (categoryId != null) {
+            countPredicates.add(
+                    cb.equal(countCategory.get("id"), categoryId)
+            );
+        }
+
+        if (sizeId != null) {
+            countPredicates.add(
+                    cb.equal(countSize.get("id"), sizeId)
+            );
+        }
+
+        if (sku != null && !sku.isBlank()) {
+            countPredicates.add(
+                    cb.like(
+                            cb.lower(countVariant.get("sku")),
+                            "%" + sku.toLowerCase(Locale.ROOT) + "%"
+                    )
+            );
+        }
+
+        countQuery.select(cb.count(countRoot));
+
+        countQuery.where(
+                countPredicates.toArray(new Predicate[0])
+        );
+
+        Long totalElements = em.createQuery(countQuery)
+                .getSingleResult();
+
+        return new PageImpl<>(
+                balances,
+                pageable,
+                totalElements
+        );
     }
 }

@@ -14,6 +14,9 @@ import com.example.mens_clothing_store.inventory.model.InventoryMovement;
 import com.example.mens_clothing_store.inventory.model.InventoryMovementType;
 import com.example.mens_clothing_store.inventory.repository.InventoryBalanceRepository;
 import com.example.mens_clothing_store.inventory.repository.InventoryMovementRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PagedModel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,19 +44,21 @@ public class InventoryBalanceService {
     }
 
     @Transactional(readOnly = true)
-    public List<InventoryBalanceResponse> getAllBalances(
+    public PagedModel<InventoryBalanceResponse> getAllBalances(
             Long categoryId,
             Long sizeId,
-            String sku
+            String sku,
+            Pageable pageable
     ) {
-        return searchDao.findAllWithFilters(
+        Page<InventoryBalanceResponse> responsePage = searchDao.findAllWithFilters(
                         categoryId,
                         sizeId,
-                        sku
+                        sku,
+                        pageable
                 )
-                .stream()
-                .map(inventoryMapper::toBalanceResponse)
-                .toList();
+                .map(inventoryMapper::toBalanceResponse);
+
+        return new PagedModel<>(responsePage);
     }
 
     @Transactional(readOnly = true)

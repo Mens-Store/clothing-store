@@ -1,5 +1,7 @@
 package com.example.mens_clothing_store.inventory.dto.response;
 
+import java.math.BigDecimal;
+
 public record InventoryBalanceResponse(
         Long id,
         Long variantId,
@@ -12,5 +14,6 @@ public record InventoryBalanceResponse(
         Integer reservedQuantity,
         Integer availableQuantity,
         Integer lowStockThreshold,
+        BigDecimal costPrice,
         boolean lowStock
 ) {}

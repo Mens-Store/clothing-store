@@ -15,6 +15,9 @@ import com.example.mens_clothing_store.common.exception.*;
 import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import com.example.mens_clothing_store.inventory.repository.InventoryBalanceRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PagedModel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -179,10 +182,11 @@ public class ProductVariantService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductVariantResponse> getAllVariants() {
-        return productVariantRepository.findAll().stream()
-                .map(productMapper::toProductVariantResponse)
-                .toList();
+    public PagedModel<ProductVariantResponse> getAllVariants(Pageable pageable) {
+        Page<ProductVariantResponse> responsePage = productVariantRepository.findAll(pageable)
+                .map(productMapper::toProductVariantResponse);
+
+        return new PagedModel<>(responsePage);
     }
 
     @Transactional(readOnly = true)

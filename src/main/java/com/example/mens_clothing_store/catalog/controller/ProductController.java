@@ -7,6 +7,9 @@ import com.example.mens_clothing_store.catalog.dto.response.ProductResponse;
 import com.example.mens_clothing_store.catalog.dto.response.ProductVariantResponse;
 import com.example.mens_clothing_store.catalog.service.ProductService;
 import jakarta.validation.Valid;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -47,8 +50,10 @@ public class ProductController {
     }
 
     @GetMapping
-    public ResponseEntity<List<ProductResponse>> getAllProducts() {
-        return ResponseEntity.ok(productService.getAllProducts());
+    public ResponseEntity<PagedModel<ProductResponse>> getAllProducts(
+            @PageableDefault(size = 20) Pageable pageable
+            ) {
+        return ResponseEntity.ok(productService.getAllProducts(pageable));
     }
 
     @GetMapping("/{productId}")
