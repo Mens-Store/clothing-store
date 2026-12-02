@@ -10,6 +10,9 @@ import com.example.mens_clothing_store.catalog.repository.CategoryRepository;
 import com.example.mens_clothing_store.catalog.repository.ProductRepository;
 import com.example.mens_clothing_store.common.exception.CategoryNotFoundException;
 import com.example.mens_clothing_store.common.exception.ProductNotFoundException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PagedModel;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -76,10 +79,11 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> getAllProducts() {
-        return productRepository.findAll().stream()
-                .map(productMapper::toResponse)
-                .toList();
+    public PagedModel<ProductResponse> getAllProducts(Pageable pageable) {
+        Page<ProductResponse> responsePage = productRepository.findAll(pageable)
+                .map(productMapper::toResponse);
+
+        return new PagedModel<>(responsePage);
     }
 
     @Transactional(readOnly = true)

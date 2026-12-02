@@ -4,6 +4,9 @@ import com.example.mens_clothing_store.catalog.dto.request.ProductVariantCreateR
 import com.example.mens_clothing_store.catalog.dto.response.ProductVariantResponse;
 import com.example.mens_clothing_store.catalog.service.ProductVariantService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,8 +31,10 @@ public class ProductVariantController {
     }
 
     @GetMapping
-    public ResponseEntity<List<ProductVariantResponse>> getAllVariants() {
-        return ResponseEntity.ok(variantService.getAllVariants());
+    public ResponseEntity<PagedModel<ProductVariantResponse>> getAllVariants(
+            @PageableDefault(size = 20) Pageable pageable
+            ) {
+        return ResponseEntity.ok(variantService.getAllVariants(pageable));
     }
 
     @GetMapping("/{variantId}")

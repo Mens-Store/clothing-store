@@ -3,6 +3,8 @@ package com.example.mens_clothing_store.inventory.repository;
 import com.example.mens_clothing_store.inventory.model.InventoryReservation;
 import com.example.mens_clothing_store.inventory.model.ReservationStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -27,8 +29,8 @@ public interface InventoryReservationRepository
             @Param("id") Long id
     );
 
-    List<InventoryReservation> findAllByStatusOrderByCreatedAtDesc(
-            ReservationStatus status
+    Page<InventoryReservation> findAllByStatusOrderByCreatedAtDesc(
+            ReservationStatus status, Pageable pageable
     );
 
     List<InventoryReservation> findAllByOrderId(Long orderId);

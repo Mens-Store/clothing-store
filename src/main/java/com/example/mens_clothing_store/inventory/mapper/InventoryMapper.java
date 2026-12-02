@@ -29,6 +29,7 @@ public class InventoryMapper {
                 balance.getReservedQuantity(),
                 balance.getAvailableQuantity(),
                 balance.getLowStockThreshold(),
+                balance.getCostPrice(),
                 balance.getAvailableQuantity() <= balance.getLowStockThreshold()
         );
     }
