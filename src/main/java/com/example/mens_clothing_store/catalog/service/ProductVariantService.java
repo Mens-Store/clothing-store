@@ -14,13 +14,13 @@ import com.example.mens_clothing_store.catalog.repository.SizeRepository;
 import com.example.mens_clothing_store.common.exception.*;
 import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import com.example.mens_clothing_store.inventory.repository.InventoryBalanceRepository;
-import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,7 +57,9 @@ public class ProductVariantService {
             List<ProductVariantCreateRequest> requests
     ) {
         if (requests == null || requests.isEmpty()) {
-            throw new IllegalArgumentException("Variants list cannot be empty");
+            throw new IllegalArgumentException(
+                    "Variants list cannot be empty"
+            );
         }
 
         List<ProductVariant> variants = new ArrayList<>();
@@ -90,50 +92,56 @@ public class ProductVariantService {
                             new SizeNotFoundException("Size not found")
                     );
 
-            ProductVariant variant = new ProductVariant();
-
-            product.addVariant(variant);
-
-            variant.setSku(request.sku());
-            variant.setColor(color);
-            variant.setSize(size);
-
-            variant.setPrice(
-                    request.price() != null
-                            ? request.price()
-                            : product.getBasePrice()
+            ProductVariant variant = new ProductVariant(
+                    product,
+                    request.sku(),
+                    color,
+                    size,
+                    request.price()
             );
 
-            variants.add(variant);
+            InventoryBalance balance = new InventoryBalance(variant);
+
+            variant.attachInventoryBalance(balance);
+
+            product.addVariant(variant);
         }
 
         List<ProductVariant> savedVariants =
                 productVariantRepository.saveAll(variants);
 
         List<InventoryBalance> balances = savedVariants.stream()
-                .map(variant -> {
-                    InventoryBalance balance = new InventoryBalance();
-
-                    balance.setVariant(variant);
-                    balance.setStockQuantity(0);
-                    balance.setReservedQuantity(0);
-                    balance.setLowStockThreshold(3);
-
-                    variant.setInventoryBalance(balance);
-
-                    return balance;
-                })
+                .map(InventoryBalance::new)
                 .toList();
 
-        // 3. Сохраняем балансы
         inventoryBalanceRepository.saveAll(balances);
     }
 
     @Transactional
-    public ProductVariantResponse createVariant(Long productId, ProductVariantCreateRequest request) {
-
+    public ProductVariantResponse createVariant(
+            Long productId,
+            ProductVariantCreateRequest request
+    ) {
         Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new ProductNotFoundException("Product not found"));
+                .orElseThrow(() ->
+                        new ProductNotFoundException("Product not found")
+                );
+
+        if (productVariantRepository.existsBySku(request.sku())) {
+            throw new DuplicateSkuException(
+                    "SKU already exists: " + request.sku()
+            );
+        }
+
+        if (productVariantRepository.existsByProductIdAndColorIdAndSizeId(
+                productId,
+                request.colorId(),
+                request.sizeId()
+        )) {
+            throw new DuplicateProductVariantException(
+                    "This product variant already exists"
+            );
+        }
 
         Color color = colorRepository.findById(request.colorId())
                 .orElseThrow(() ->
@@ -145,39 +153,36 @@ public class ProductVariantService {
                         new SizeNotFoundException("Size not found")
                 );
 
-        ProductVariant variant = new ProductVariant();
+        BigDecimal price = request.price() != null
+                ? request.price()
+                : product.getBasePrice();
 
-        product.addVariant(variant);
-
-        variant.setSku(request.sku());
-        variant.setColor(color);
-        variant.setSize(size);
-
-        variant.setPrice(
-                request.price() != null
-                        ? request.price()
-                        : product.getBasePrice()
+        ProductVariant variant = new ProductVariant(
+                product,
+                request.sku(),
+                color,
+                size,
+                price
         );
 
         ProductVariant savedVariant =
                 productVariantRepository.save(variant);
 
-        InventoryBalance balance = new InventoryBalance();
+        InventoryBalance balance = new InventoryBalance(variant);
 
-        balance.setVariant(savedVariant);
-        balance.setStockQuantity(0);
-        balance.setReservedQuantity(0);
-        balance.setLowStockThreshold(3);
+        variant.attachInventoryBalance(balance);
 
-        inventoryBalanceRepository.save(balance);
+        product.addVariant(variant);
+
+        productRepository.save(product);
 
         return new ProductVariantResponse(
-                variant.getId(),
-                variant.getSku(),
-                variant.getColor().getName(),
-                variant.getSize().getName(),
-                variant.getPrice(),
-                variant.getInventoryBalance().getStockQuantity()
+                savedVariant.getId(),
+                savedVariant.getSku(),
+                color.getName(),
+                size.getName(),
+                savedVariant.getPrice(),
+                balance.getStockQuantity()
         );
     }
 
@@ -196,34 +201,40 @@ public class ProductVariantService {
     }
 
     @Transactional
-    public ProductVariantResponse updateVariant(Long variantId, ProductVariantCreateRequest changedVariant) {
-        ProductVariant productVariant = productVariantRepository.findById(variantId)
-                .orElseThrow(() -> new ProductVariantNotFound("Variant not found"));
-
-        Color color = colorRepository.findById(changedVariant.colorId())
-                .orElseThrow(() ->
-                        new ColorNotFoundException("Color not found")
-                );
-
-        Size size = sizeRepository.findById(changedVariant.sizeId())
-                .orElseThrow(() ->
-                        new SizeNotFoundException("Size not found")
-                );
-
-        productVariant.setSku(changedVariant.sku());
-        productVariant.setColor(color);
-        productVariant.setSize(size);
-        productVariant.setPrice(changedVariant.price());
-
-        ProductVariant savedVariant = productVariantRepository.save(productVariant);
-
-        return productMapper.toProductVariantResponse(savedVariant);
-    }
-
-    @Transactional
-    public void deleteVariantById(Long variantId) {
+    public ProductVariantResponse updateVariant(
+            Long variantId,
+            ProductVariantCreateRequest request
+    ) {
         ProductVariant variant = productVariantRepository.findById(variantId)
                 .orElseThrow(() ->
-                        new ProductVariantNotFound("Variant not found"));
+                        new ProductVariantNotFound("Variant not found")
+                );
+
+        if (productVariantRepository.existsBySkuAndIdNot(
+                request.sku(),
+                variantId
+        )) {
+            throw new DuplicateSkuException(
+                    "SKU already exists: " + request.sku()
+            );
+        }
+
+        if (productVariantRepository
+                .existsByProductIdAndColorIdAndSizeIdAndIdNot(
+                        variant.getProduct().getId(),
+                        request.colorId(),
+                        request.sizeId(),
+                        variantId
+                )) {
+            throw new DuplicateProductVariantException(
+                    "This product variant already exists"
+            );
+        }
+
+        variant.changeSku(request.sku());
+        variant.changePrice(request.price());
+
+        return productMapper.toProductVariantResponse(variant);
     }
+
 }

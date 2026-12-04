@@ -1,4 +1,4 @@
-package com.example.mens_clothing_store.catalog.enumer;
+package com.example.mens_clothing_store.catalog.model;
 
 public enum AttributeDataType {
     STRING,

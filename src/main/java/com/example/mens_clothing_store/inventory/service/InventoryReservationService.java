@@ -31,50 +31,34 @@ public class InventoryReservationService {
     private final InventoryReservationRepository reservationRepository;
     private final InventoryMapper inventoryMapper;
     private final InventoryMovementRepository movementRepository;
-    private final ProductRepository productRepository;
 
     public InventoryReservationService(
             InventoryBalanceRepository balanceRepository,
             InventoryReservationRepository reservationRepository,
             InventoryMapper inventoryMapper,
-            InventoryMovementRepository movementRepository, ProductRepository productRepository
+            InventoryMovementRepository movementRepository
     ) {
         this.balanceRepository = balanceRepository;
         this.reservationRepository = reservationRepository;
         this.inventoryMapper = inventoryMapper;
         this.movementRepository = movementRepository;
-        this.productRepository = productRepository;
     }
 
     @Transactional
     public InventoryReservationResponse createReservation(
             CreateReservationRequest request
     ) {
-        InventoryBalance balance = balanceRepository
-                .findByVariantIdForUpdate(request.variantId())
-                .orElseThrow(() ->
-                        new InventoryBalanceNotFoundException(
-                                "Inventory balance not found"
-                        )
-                );
+        InventoryBalance balance = getBalanceForUpdate(
+                request.variantId()
+        );
 
-        if (balance.getAvailableQuantity() < request.quantity()) {
-            throw new InsufficientStockException(
-                    "Not enough available stock"
-            );
-        }
+        balance.reserve(request.quantity());
 
-        InventoryReservation reservation = new InventoryReservation();
-
-        reservation.setVariant(balance.getVariant());
-        reservation.setOrderId(request.orderId());
-        reservation.setQuantity(request.quantity());
-        reservation.setStatus(ReservationStatus.ACTIVE);
-        reservation.setExpiresAt(request.expiresAt());
-        reservation.setCreatedAt(LocalDateTime.now());
-
-        balance.setReservedQuantity(
-                balance.getReservedQuantity() + request.quantity()
+        InventoryReservation reservation = new InventoryReservation(
+                balance.getVariant(),
+                request.orderId(),
+                request.quantity(),
+                request.expiresAt()
         );
 
         InventoryReservation savedReservation =
@@ -86,31 +70,16 @@ public class InventoryReservationService {
     @Transactional
     public void releaseReservation(Long reservationId) {
 
-        InventoryReservation reservation = getReservationForUpdate(
-                reservationId
+        InventoryReservation reservation =
+                getReservationForUpdate(reservationId);
+
+        InventoryBalance balance = getBalanceForUpdate(
+                reservation.getVariant().getId()
         );
 
-        if (reservation.getStatus() != ReservationStatus.ACTIVE) {
-            throw new IllegalStateException(
-                    "Reservation is not active"
-            );
-        }
+        reservation.release();
 
-        InventoryBalance balance = balanceRepository
-                .findByVariantIdForUpdate(
-                        reservation.getVariant().getId()
-                )
-                .orElseThrow(() ->
-                        new InventoryBalanceNotFoundException(
-                                "Inventory balance not found"
-                        )
-                );
-
-        balance.setReservedQuantity(
-                balance.getReservedQuantity() - reservation.getQuantity()
-        );
-
-        reservation.setStatus(ReservationStatus.RELEASED);
+        balance.releaseReservation(reservation.getQuantity());
     }
 
     @Transactional
@@ -134,21 +103,13 @@ public class InventoryReservationService {
                 continue;
             }
 
-            InventoryBalance balance = balanceRepository
-                    .findByVariantIdForUpdate(
-                            reservation.getVariant().getId()
-                    )
-                    .orElseThrow(() ->
-                            new InventoryBalanceNotFoundException(
-                                    "Inventory balance not found"
-                            )
-                    );
-
-            balance.setReservedQuantity(
-                    balance.getReservedQuantity() - reservation.getQuantity()
+            InventoryBalance balance = getBalanceForUpdate(
+                    reservation.getVariant().getId()
             );
 
-            reservation.setStatus(ReservationStatus.EXPIRED);
+            reservation.expire(now);
+
+            balance.releaseReservation(reservation.getQuantity());
         }
     }
 
@@ -164,81 +125,60 @@ public class InventoryReservationService {
         return new PagedModel<>(responsePage);
     }
 
-    private InventoryReservation getReservationForUpdate(Long id) {
 
+    @Transactional
+    public void consumeReservation(
+            Long reservationId,
+            ConsumeReservationRequest request
+    ) {
+        InventoryReservation reservation =
+                getReservationForUpdate(reservationId);
+
+        LocalDateTime now = LocalDateTime.now();
+
+        InventoryBalance balance = getBalanceForUpdate(
+                reservation.getVariant().getId()
+        );
+
+        reservation.consume(now);
+
+        balance.consumeReservation(reservation.getQuantity());
+
+        BigDecimal actualSalePrice = request.salePrice() != null
+                ? request.salePrice()
+                : balance.getVariant().getPrice();
+
+        BigDecimal actualCostPrice = balance.getCostPrice();
+
+        InventoryMovement movement = new InventoryMovement(
+                balance.getVariant(),
+                InventoryMovementType.SALE,
+                reservation.getQuantity(),
+                "Sale from reservation",
+                reservation.getOrderId(),
+                actualSalePrice,
+                actualCostPrice,
+                now
+        );
+
+        movementRepository.save(movement);
+    }
+
+    private InventoryBalance getBalanceForUpdate(Long variantId) {
+        return balanceRepository.findByVariantIdForUpdate(variantId)
+                .orElseThrow(() ->
+                        new InventoryBalanceNotFoundException(
+                                "Inventory balance not found"
+                        )
+                );
+    }
+
+    private InventoryReservation getReservationForUpdate(Long id) {
         return reservationRepository.findByIdForUpdate(id)
                 .orElseThrow(() ->
                         new InventoryReservationNotFoundException(
                                 "Reservation not found"
                         )
                 );
-    }
-
-    @Transactional
-    public void consumeReservation(Long reservationId, ConsumeReservationRequest reservationRequest) {
-
-        InventoryReservation reservation = getReservationForUpdate(reservationId);
-
-        if (reservation.getStatus() != ReservationStatus.ACTIVE) {
-            throw new IllegalStateException("Reservation is not active");
-        }
-
-        if (reservation.getExpiresAt() != null
-                && reservation.getExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new IllegalStateException("Reservation has expired");
-        }
-
-        InventoryBalance balance = balanceRepository
-                .findByVariantIdForUpdate(reservation.getVariant().getId())
-                .orElseThrow(() ->
-                        new InventoryBalanceNotFoundException(
-                                "Inventory balance not found"
-                        )
-                );
-
-        int quantity = reservation.getQuantity();
-
-        if (balance.getStockQuantity() < quantity) {
-            throw new IllegalStateException("Not enough stock to consume reservation");
-        }
-
-        if (balance.getReservedQuantity() < quantity) {
-            throw new IllegalStateException("Not enough reserved quantity");
-        }
-
-        Product product = productRepository
-                .findById(balance.getVariant().getProduct().getId())
-                .orElseThrow(() ->
-                        new ProductNotFoundException("Product not found")
-                );
-        
-        BigDecimal actualSalePrice = reservationRequest.salePrice() != null
-                ? reservationRequest.salePrice()
-                : product.getBasePrice();
-
-        BigDecimal actualCostPrice = balance.getCostPrice();
-
-        balance.setReservedQuantity(
-                balance.getReservedQuantity() - quantity
-        );
-
-        balance.setStockQuantity(
-                balance.getStockQuantity() - quantity
-        );
-
-        reservation.setStatus(ReservationStatus.CONSUMED);
-
-        InventoryMovement movement = new InventoryMovement();
-
-        movement.setVariant(reservation.getVariant());
-        movement.setMovementType(InventoryMovementType.SALE);
-        movement.setQuantity(quantity);
-        movement.setReason("Sale from reservation");
-        movement.setOrderId(reservation.getOrderId());
-        movement.setSalePrice(actualSalePrice);
-        movement.setCostPrice(actualCostPrice);
-        movement.setCreatedAt(LocalDateTime.now());
-
-        movementRepository.save(movement);
     }
 }

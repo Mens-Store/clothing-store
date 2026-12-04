@@ -2,6 +2,7 @@ package com.example.mens_clothing_store.inventory.model;
 
 import com.example.mens_clothing_store.catalog.model.ProductVariant;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -12,7 +13,6 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "inventory_movements")
 @Getter
-@Setter
 @NoArgsConstructor
 public class InventoryMovement {
 
@@ -45,4 +45,112 @@ public class InventoryMovement {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
+
+    public InventoryMovement(
+            ProductVariant variant,
+            InventoryMovementType movementType,
+            Integer quantity,
+            String reason,
+            Long orderId,
+            BigDecimal salePrice,
+            BigDecimal costPrice,
+            LocalDateTime createdAt
+    ) {
+        validateVariant(variant);
+        validateMovementType(movementType);
+        validateQuantity(quantity);
+        validateReason(reason);
+        validateCreatedAt(createdAt);
+        validatePrices(movementType, salePrice, costPrice);
+
+        this.variant = variant;
+        this.movementType = movementType;
+        this.quantity = quantity;
+        this.reason = reason.trim();
+        this.orderId = orderId;
+        this.salePrice = salePrice;
+        this.costPrice = costPrice;
+        this.createdAt = createdAt;
+    }
+
+    public void updateCostPrice(BigDecimal newCostPrice) {
+        if (newCostPrice == null ||
+                newCostPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException(
+                    "Cost price cannot be negative"
+            );
+        }
+
+        this.costPrice = newCostPrice;
+    }
+
+    private void validateVariant(ProductVariant variant) {
+        if (variant == null) {
+            throw new IllegalArgumentException(
+                    "Product variant cannot be null"
+            );
+        }
+    }
+
+    private void validateMovementType(
+            InventoryMovementType movementType
+    ) {
+        if (movementType == null) {
+            throw new IllegalArgumentException(
+                    "Movement type cannot be null"
+            );
+        }
+    }
+
+    private void validateQuantity(Integer quantity) {
+        if (quantity == null || quantity <= 0) {
+            throw new IllegalArgumentException(
+                    "Quantity must be positive"
+            );
+        }
+    }
+
+    private void validateReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Reason cannot be empty"
+            );
+        }
+
+        if (reason.length() > 500) {
+            throw new IllegalArgumentException(
+                    "Reason cannot exceed 500 characters"
+            );
+        }
+    }
+
+    private void validateCreatedAt(LocalDateTime createdAt) {
+        if (createdAt == null) {
+            throw new IllegalArgumentException(
+                    "Creation date cannot be null"
+            );
+        }
+    }
+
+    private void validatePrices(
+            InventoryMovementType type,
+            BigDecimal salePrice,
+            BigDecimal costPrice
+    ) {
+        if (type == InventoryMovementType.SALE) {
+            if (salePrice == null ||
+                    salePrice.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException(
+                        "Sale price must be positive"
+                );
+            }
+
+            if (costPrice == null ||
+                    costPrice.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException(
+                        "Cost price must be non-negative"
+                );
+            }
+        }
+    }
 }

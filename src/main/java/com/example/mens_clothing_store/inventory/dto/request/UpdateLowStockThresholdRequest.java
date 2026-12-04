@@ -4,7 +4,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 
 public record UpdateLowStockThresholdRequest(
-
         @NotNull
         @PositiveOrZero
         Integer threshold

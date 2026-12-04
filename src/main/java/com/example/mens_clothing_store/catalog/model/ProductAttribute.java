@@ -1,6 +1,5 @@
 package com.example.mens_clothing_store.catalog.model;
 
-import com.example.mens_clothing_store.catalog.enumer.AttributeDataType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;

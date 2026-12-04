@@ -1,4 +1,4 @@
-package com.example.mens_clothing_store.common;
+package com.example.mens_clothing_store.common.response;
 
 import java.time.LocalDateTime;
 import java.util.Map;
