@@ -1,6 +1,5 @@
 package com.example.mens_clothing_store.inventory.service;
 
-import com.example.mens_clothing_store.common.exception.InsufficientStockException;
 import com.example.mens_clothing_store.common.exception.InventoryBalanceNotFoundException;
 import com.example.mens_clothing_store.inventory.dao.InventoryBalanceSearchDao;
 import com.example.mens_clothing_store.inventory.dto.request.InventoryAdjustmentRequest;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 public class InventoryBalanceService {
@@ -50,27 +48,20 @@ public class InventoryBalanceService {
             String sku,
             Pageable pageable
     ) {
-        Page<InventoryBalanceResponse> responsePage = searchDao.findAllWithFilters(
+        Page<InventoryBalanceResponse> responsePage =
+                searchDao.findAllWithFilters(
                         categoryId,
                         sizeId,
                         sku,
                         pageable
-                )
-                .map(inventoryMapper::toBalanceResponse);
+                ).map(inventoryMapper::toBalanceResponse);
 
         return new PagedModel<>(responsePage);
     }
 
     @Transactional(readOnly = true)
     public InventoryBalanceResponse getBalance(Long variantId) {
-
-        InventoryBalance balance = balanceRepository
-                .findByVariantId(variantId)
-                .orElseThrow(() ->
-                        new InventoryBalanceNotFoundException(
-                                "Inventory balance not found"
-                        )
-                );
+        InventoryBalance balance = getBalanceOrThrow(variantId);
 
         return inventoryMapper.toBalanceResponse(balance);
     }
@@ -82,9 +73,7 @@ public class InventoryBalanceService {
     ) {
         InventoryBalance balance = getBalanceForUpdate(variantId);
 
-        balance.setStockQuantity(
-                balance.getStockQuantity() + request.quantity()
-        );
+        balance.receive(request.quantity());
 
         saveMovement(
                 balance,
@@ -104,15 +93,7 @@ public class InventoryBalanceService {
     ) {
         InventoryBalance balance = getBalanceForUpdate(variantId);
 
-        if (balance.getAvailableQuantity() < request.quantity()) {
-            throw new InsufficientStockException(
-                    "Not enough available stock for write-off"
-            );
-        }
-
-        balance.setStockQuantity(
-                balance.getStockQuantity() - request.quantity()
-        );
+        balance.writeOff(request.quantity());
 
         saveMovement(
                 balance,
@@ -135,25 +116,10 @@ public class InventoryBalanceService {
         InventoryMovementType movementType;
 
         if (request.direction() == InventoryAdjustmentDirection.INCREASE) {
-
-            balance.setStockQuantity(
-                    balance.getStockQuantity() + request.quantity()
-            );
-
+            balance.adjustIncrease(request.quantity());
             movementType = InventoryMovementType.ADJUSTMENT_IN;
-
         } else {
-
-            if (balance.getAvailableQuantity() < request.quantity()) {
-                throw new InsufficientStockException(
-                        "Not enough available stock for adjustment"
-                );
-            }
-
-            balance.setStockQuantity(
-                    balance.getStockQuantity() - request.quantity()
-            );
-
+            balance.adjustDecrease(request.quantity());
             movementType = InventoryMovementType.ADJUSTMENT_OUT;
         }
 
@@ -175,13 +141,21 @@ public class InventoryBalanceService {
     ) {
         InventoryBalance balance = getBalanceForUpdate(variantId);
 
-        balance.setLowStockThreshold(request.threshold());
+        balance.updateLowStockThreshold(request.threshold());
 
         return inventoryMapper.toBalanceResponse(balance);
     }
 
-    private InventoryBalance getBalanceForUpdate(Long variantId) {
+    private InventoryBalance getBalanceOrThrow(Long variantId) {
+        return balanceRepository.findByVariantId(variantId)
+                .orElseThrow(() ->
+                        new InventoryBalanceNotFoundException(
+                                "Inventory balance not found"
+                        )
+                );
+    }
 
+    private InventoryBalance getBalanceForUpdate(Long variantId) {
         return balanceRepository.findByVariantIdForUpdate(variantId)
                 .orElseThrow(() ->
                         new InventoryBalanceNotFoundException(
@@ -197,14 +171,16 @@ public class InventoryBalanceService {
             String reason,
             Long orderId
     ) {
-        InventoryMovement movement = new InventoryMovement();
-
-        movement.setVariant(balance.getVariant());
-        movement.setMovementType(type);
-        movement.setQuantity(quantity);
-        movement.setReason(reason);
-        movement.setOrderId(orderId);
-        movement.setCreatedAt(LocalDateTime.now());
+        InventoryMovement movement = new InventoryMovement(
+                balance.getVariant(),
+                type,
+                quantity,
+                reason,
+                orderId,
+                balance.getVariant().getPrice(),
+                balance.getCostPrice(),
+                LocalDateTime.now()
+        );
 
         movementRepository.save(movement);
     }

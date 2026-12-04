@@ -2,14 +2,11 @@ package com.example.mens_clothing_store.catalog.model;
 
 import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
-import org.hibernate.annotations.DialectOverride;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
 
 @Entity
 @Table(
@@ -30,8 +27,7 @@ import java.util.List;
         }
 )
 @Getter
-@Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductVariant {
 
     @Id
@@ -59,6 +55,109 @@ public class ProductVariant {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
-    @OneToOne(mappedBy = "variant", fetch = FetchType.LAZY)
+    @OneToOne(
+            mappedBy = "variant",
+            fetch = FetchType.LAZY,
+            cascade = CascadeType.ALL,
+            orphanRemoval = true
+    )
     private InventoryBalance inventoryBalance;
+
+    public void attachInventoryBalance(InventoryBalance balance) {
+        if (balance == null) {
+            throw new IllegalArgumentException("Balance cannot be null");
+        }
+
+        this.inventoryBalance = balance;
+        balance.setProduct(this);
+    }
+
+    public ProductVariant(
+            Product product,
+            String sku,
+            Color color,
+            Size size,
+            BigDecimal price
+    ) {
+        validateProduct(product);
+        validateSku(sku);
+        validateColor(color);
+        validateSize(size);
+        validatePrice(price);
+
+        this.product = product;
+        this.sku = sku.trim();
+        this.color = color;
+        this.size = size;
+        this.price = price;
+    }
+
+    public void setProduct(Product product) {
+        this.product = product;
+    }
+
+    public void changePrice(BigDecimal newPrice) {
+        validatePrice(newPrice);
+        this.price = newPrice;
+    }
+
+    public void changeSku(String newSku) {
+        validateSku(newSku);
+        this.sku = newSku.trim();
+    }
+
+    public void deactivate() {
+        this.active = false;
+    }
+
+    public void activate() {
+        this.active = true;
+    }
+
+    private void validateProduct(Product product) {
+        if (product == null) {
+            throw new IllegalArgumentException(
+                    "Product cannot be null"
+            );
+        }
+    }
+
+    private void validateSku(String sku) {
+        if (sku == null || sku.isBlank()) {
+            throw new IllegalArgumentException(
+                    "SKU cannot be blank"
+            );
+        }
+
+        if (sku.trim().length() > 50) {
+            throw new IllegalArgumentException(
+                    "SKU cannot exceed 50 characters"
+            );
+        }
+    }
+
+    private void validateColor(Color color) {
+        if (color == null) {
+            throw new IllegalArgumentException(
+                    "Color cannot be null"
+            );
+        }
+    }
+
+    private void validateSize(Size size) {
+        if (size == null) {
+            throw new IllegalArgumentException(
+                    "Size cannot be null"
+            );
+        }
+    }
+
+    private void validatePrice(BigDecimal price) {
+        if (price == null ||
+                price.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    "Price must be positive"
+            );
+        }
+    }
 }

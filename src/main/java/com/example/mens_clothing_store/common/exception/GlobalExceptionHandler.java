@@ -1,0 +1,114 @@
+package com.example.mens_clothing_store.common.exception;
+
+import com.example.mens_clothing_store.common.response.ApiErrorResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.time.LocalDateTime;
+
+@RestControllerAdvice
+@Slf4j
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler({
+            ProductNotFoundException.class,
+            ProductVariantNotFound.class,
+            CategoryNotFoundException.class,
+            ColorNotFoundException.class,
+            SizeNotFoundException.class,
+            InventoryBalanceNotFoundException.class,
+            InventoryReservationNotFoundException.class
+    })
+    public ResponseEntity<ApiErrorResponse> handleNotFound(
+            RuntimeException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler({
+            DuplicateSkuException.class,
+            DuplicateProductVariantException.class,
+            DuplicateProductImageException.class,
+            InsufficientStockException.class
+    })
+    public ResponseEntity<ApiErrorResponse> handleConflict(
+            RuntimeException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler({
+            InvalidImageException.class,
+            MultiplePrimaryImagesException.class,
+            ProductImageLimitExceededException.class
+    })
+    public ResponseEntity<ApiErrorResponse> handleBadRequest(
+            RuntimeException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler(ImageStorageException.class)
+    public ResponseEntity<ApiErrorResponse> handleStorageException(
+            ImageStorageException ex,
+            HttpServletRequest request
+    ) {
+        log.error("Image storage error", ex);
+
+        return buildResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "An error occurred while processing the image",
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorResponse> handleUnexpectedException(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        log.error("Unexpected error occurred", ex);
+
+        return buildResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Internal server error",
+                request.getRequestURI()
+        );
+    }
+
+    private ResponseEntity<ApiErrorResponse> buildResponse(
+            HttpStatus status,
+            String message,
+            String path
+    ) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                LocalDateTime.now(),
+                status.value(),
+                status.getReasonPhrase(),
+                message,
+                path,
+                null
+        );
+
+        return ResponseEntity.status(status).body(response);
+    }
+}

@@ -55,13 +55,4 @@ public class ProductVariantController {
                 variantService.updateVariant(variantId, changedVariant)
         );
     }
-
-    @DeleteMapping("/{variantId}")
-    public ResponseEntity<Void> deleteVariantById(
-            @PathVariable Long variantId
-    ) {
-        variantService.deleteVariantById(variantId);
-
-        return ResponseEntity.noContent().build();
-    }
 }
