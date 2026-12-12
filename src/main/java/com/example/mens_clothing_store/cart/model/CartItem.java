@@ -2,20 +2,25 @@ package com.example.mens_clothing_store.cart.model;
 
 import com.example.mens_clothing_store.catalog.model.ProductVariant;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(
         name = "cart_items",
-        uniqueConstraints = @UniqueConstraint(
-                columnNames = {"cart_id", "variant_id"}
-        )
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_cart_items_cart_variant",
+                        columnNames = {"cart_id", "variant_id"}
+                )
+        }
 )
 @Getter
-@Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CartItem {
 
     @Id
@@ -32,4 +37,60 @@ public class CartItem {
 
     @Column(nullable = false)
     private Integer quantity;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+    CartItem(Cart cart, ProductVariant variant, int quantity) {
+        if (cart == null || variant == null) {
+            throw new IllegalArgumentException("Cart and variant are required");
+        }
+
+        this.cart = cart;
+        this.variant = variant;
+        changeQuantity(quantity);
+    }
+
+    public void changeQuantity(int quantity) {
+        validateQuantity(quantity);
+        this.quantity = quantity;
+    }
+
+    public void increaseQuantity(int amount) {
+        validateQuantity(amount);
+        this.quantity = Math.addExact(this.quantity, amount);
+    }
+
+    public void decreaseQuantity(int amount) {
+        validateQuantity(amount);
+
+        if (amount >= this.quantity) {
+            throw new IllegalArgumentException(
+                    "Resulting quantity must be positive"
+            );
+        }
+
+        this.quantity -= amount;
+    }
+
+    private void validateQuantity(int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be positive");
+        }
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        LocalDateTime now = LocalDateTime.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = LocalDateTime.now();
+    }
 }

@@ -1,7 +1,9 @@
 package com.example.mens_clothing_store.catalog.controller;
 
-import com.example.mens_clothing_store.catalog.model.Color;
+import com.example.mens_clothing_store.catalog.dto.request.ColorCreateRequest;
+import com.example.mens_clothing_store.catalog.dto.response.ColorCreateResponse;
 import com.example.mens_clothing_store.catalog.service.ColorService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,10 +22,10 @@ public class ColorController {
     }
 
     @PostMapping
-    public ResponseEntity<Color> createColor(
-            @RequestBody Color color
+    public ResponseEntity<ColorCreateResponse> createColor(
+            @Valid @RequestBody ColorCreateRequest request
     ) {
-        Color createdColor = colorService.createColor(color);
+        ColorCreateResponse createdColor = colorService.createColor(request);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)

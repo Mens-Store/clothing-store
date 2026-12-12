@@ -1,7 +1,9 @@
 package com.example.mens_clothing_store.cart.model;
 
+import com.example.mens_clothing_store.catalog.model.ProductVariant;
 import com.example.mens_clothing_store.user.model.Users;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -11,10 +13,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "carts")
+@Table(
+        name = "carts",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_carts_user",
+                        columnNames = "user_id"
+                )
+        }
+)
 @Getter
-@Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Cart {
 
     @Id
@@ -25,14 +34,103 @@ public class Cart {
     @JoinColumn(name = "user_id", nullable = false, unique = true)
     private Users user;
 
-    @OneToMany(mappedBy = "cart",
+    @OneToMany(
+            mappedBy = "cart",
             cascade = CascadeType.ALL,
-            orphanRemoval = true)
+            orphanRemoval = true
+    )
     private List<CartItem> items = new ArrayList<>();
 
-    @Column(name = "created_at", nullable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    @Version
+    private Long version;
+
+    public Cart(Users user) {
+        if (user == null) {
+            throw new IllegalArgumentException("User cannot be null");
+        }
+
+        this.user = user;
+    }
+
+    public void addItem(ProductVariant variant, int quantity) {
+        validateQuantity(quantity);
+
+        if (variant == null) {
+            throw new IllegalArgumentException("Variant cannot be null");
+        }
+
+        if (!variant.isActive()) {
+            throw new IllegalArgumentException("Variant is inactive");
+        }
+
+        CartItem existingItem = items.stream()
+                .filter(item -> item.getVariant().getId().equals(variant.getId()))
+                .findFirst()
+                .orElse(null);
+
+        if (existingItem != null) {
+            existingItem.increaseQuantity(quantity);
+            return;
+        }
+
+        CartItem item = new CartItem(this, variant, quantity);
+        items.add(item);
+    }
+
+    public void removeItem(Long itemId) {
+        CartItem item = findItem(itemId);
+        items.remove(item);
+    }
+
+    public void changeQuantity(Long itemId, int quantity) {
+        validateQuantity(quantity);
+
+        CartItem item = findItem(itemId);
+        item.changeQuantity(quantity);
+    }
+
+    public void clear() {
+        items.clear();
+    }
+
+    public boolean isEmpty() {
+        return items.isEmpty();
+    }
+
+    public int getTotalQuantity() {
+        return items.stream()
+                .mapToInt(CartItem::getQuantity)
+                .sum();
+    }
+
+    private CartItem findItem(Long itemId) {
+        return items.stream()
+                .filter(item -> item.getId() != null && item.getId().equals(itemId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Cart item not found"));
+    }
+
+    private void validateQuantity(int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be positive");
+        }
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        LocalDateTime now = LocalDateTime.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = LocalDateTime.now();
+    }
 }

@@ -1,5 +1,7 @@
 package com.example.mens_clothing_store.catalog.service;
 
+import com.example.mens_clothing_store.catalog.dto.request.ColorCreateRequest;
+import com.example.mens_clothing_store.catalog.dto.response.ColorCreateResponse;
 import com.example.mens_clothing_store.catalog.model.Color;
 import com.example.mens_clothing_store.catalog.repository.ColorRepository;
 import org.springframework.stereotype.Service;
@@ -13,7 +15,18 @@ public class ColorService {
         this.colorRepository = colorRepository;
     }
 
-    public Color createColor(Color color) {
-        return colorRepository.save(color);
+    public ColorCreateResponse createColor(ColorCreateRequest request) {
+
+        colorRepository.save(new Color(
+                request.name(),
+                request.code(),
+                request.hexCode()
+        ));
+
+        return new ColorCreateResponse(
+                request.name(),
+                request.code(),
+                request.hexCode()
+        );
     }
 }

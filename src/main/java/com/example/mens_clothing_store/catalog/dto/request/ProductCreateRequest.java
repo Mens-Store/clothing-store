@@ -11,9 +11,10 @@ public record ProductCreateRequest(
         String description,
         @NotNull Long categoryId,
         @NotNull @Positive BigDecimal basePrice,
-        @Valid List<ProductVariantCreateRequest> variants
+
+        @NotEmpty
+        List<@Valid ProductColorCreateRequest> colors,
+
+        List<Integer> commonImageIndexes
 ) {
-        public ProductCreateRequest {
-                variants = variants == null ? List.of() : List.copyOf(variants);
-        }
 }

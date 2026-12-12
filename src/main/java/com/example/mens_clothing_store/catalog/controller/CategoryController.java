@@ -1,8 +1,13 @@
 package com.example.mens_clothing_store.catalog.controller;
 
+import com.example.mens_clothing_store.catalog.dto.request.CategoryCreateRequest;
+import com.example.mens_clothing_store.catalog.dto.response.CategoryCreateResponse;
 import com.example.mens_clothing_store.catalog.model.Category;
 import com.example.mens_clothing_store.catalog.repository.CategoryRepository;
 import com.example.mens_clothing_store.catalog.service.CategoryService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,9 +24,11 @@ public class CategoryController {
     }
 
     @PostMapping
-    public Category createCategory(
-            @RequestBody Category category
+    public ResponseEntity<CategoryCreateResponse> createCategory(
+           @Valid @RequestBody CategoryCreateRequest request
     ) {
-        return categoryService.createCategory(category);
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(categoryService.createCategory(request));
     }
 }

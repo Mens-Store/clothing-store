@@ -11,4 +11,9 @@ public interface ProductImageRepository extends JpaRepository<ProductImage, Long
 
     List<ProductImage> findAllByProductIdOrderBySortOrderAsc(Long productId);
 
+    List<ProductImage> findAllByProduct_IdOrderBySortOrderAscIdAsc(
+            Long productId
+    );
+
+    List<ProductImage> findAllByProductId(Long productId);
 }

@@ -20,10 +20,10 @@ public class InventoryMapper {
         return new InventoryBalanceResponse(
                 balance.getId(),
                 variant.getId(),
-                variant.getProduct().getName(),
-                variant.getProduct().getCategory().getName(),
+                variant.getProductColor().getProduct().getName(),
+                variant.getProductColor().getProduct().getCategory().getName(),
                 variant.getSku(),
-                variant.getColor().getName(),
+                variant.getProductColor().getColor().getName(),
                 variant.getSize().getName(),
                 balance.getStockQuantity(),
                 balance.getReservedQuantity(),
@@ -42,7 +42,7 @@ public class InventoryMapper {
         return new InventoryMovementResponse(
                 movement.getId(),
                 variant.getId(),
-                variant.getProduct().getName(),
+                variant.getProductColor().getColor().getName(),
                 variant.getSku(),
                 movement.getMovementType(),
                 movement.getQuantity(),
@@ -60,7 +60,7 @@ public class InventoryMapper {
         return new InventoryReservationResponse(
                 reservation.getId(),
                 variant.getId(),
-                variant.getProduct().getName(),
+                variant.getProductColor().getProduct().getName(),
                 variant.getSku(),
                 reservation.getOrderId(),
                 reservation.getQuantity(),

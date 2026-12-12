@@ -30,7 +30,11 @@ public class InventoryBalance {
     private Long id;
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "variant_id", nullable = false)
+    @JoinColumn(
+            name = "variant_id",
+            nullable = false,
+            unique = true
+    )
     private ProductVariant variant;
 
     @Column(name = "stock_quantity", nullable = false)
@@ -59,6 +63,10 @@ public class InventoryBalance {
         this.stockQuantity = 0;
         this.reservedQuantity = 0;
         this.lowStockThreshold = 3;
+    }
+
+    public void setVariant(ProductVariant variant) {
+        this.variant = variant;
     }
 
     public void setProduct(ProductVariant variant) {

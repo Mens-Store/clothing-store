@@ -34,4 +34,18 @@ public class Category {
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
+
+    public Category(
+            String name,
+            String slug,
+            Category parent,
+            List<Category> children,
+            boolean active
+    ) {
+        this.name = name;
+        this.slug = slug;
+        this.parent = parent;
+        this.children = children;
+        this.active = active;
+    }
 }

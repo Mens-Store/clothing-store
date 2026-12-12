@@ -1,16 +1,17 @@
 package com.example.mens_clothing_store.catalog.service;
 
+import com.example.mens_clothing_store.catalog.dto.request.ProductColorCreateRequest;
 import com.example.mens_clothing_store.catalog.dto.request.ProductCreateRequest;
 import com.example.mens_clothing_store.catalog.dto.request.ProductUpdateRequest;
 import com.example.mens_clothing_store.catalog.dto.response.ProductResponse;
 import com.example.mens_clothing_store.catalog.dto.response.ProductVariantResponse;
 import com.example.mens_clothing_store.catalog.mapper.ProductMapper;
-import com.example.mens_clothing_store.catalog.model.Category;
-import com.example.mens_clothing_store.catalog.model.Product;
-import com.example.mens_clothing_store.catalog.model.ProductVariant;
+import com.example.mens_clothing_store.catalog.model.*;
 import com.example.mens_clothing_store.catalog.repository.CategoryRepository;
+import com.example.mens_clothing_store.catalog.repository.ColorRepository;
 import com.example.mens_clothing_store.catalog.repository.ProductRepository;
 import com.example.mens_clothing_store.common.exception.CategoryNotFoundException;
+import com.example.mens_clothing_store.common.exception.ColorNotFoundException;
 import com.example.mens_clothing_store.common.exception.ProductNotFoundException;
 import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import org.springframework.data.domain.Page;
@@ -21,7 +22,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class ProductService {
@@ -31,11 +34,13 @@ public class ProductService {
     private final ProductVariantService productVariantService;
     private final ProductImageService productImageService;
     private final ProductMapper productMapper;
+    private final ColorRepository colorRepository;
 
     public ProductService(
             ProductRepository productRepository,
             CategoryRepository categoryRepository,
             ProductVariantService productVariantService,
+            ColorRepository colorRepository,
             ProductImageService productImageService,
             ProductMapper productMapper
     ) {
@@ -44,6 +49,7 @@ public class ProductService {
         this.productVariantService = productVariantService;
         this.productImageService = productImageService;
         this.productMapper = productMapper;
+        this.colorRepository = colorRepository;
     }
 
     @Transactional
@@ -51,9 +57,11 @@ public class ProductService {
             ProductCreateRequest request,
             List<MultipartFile> images
     ) {
-        Category category = categoryRepository.findById(request.categoryId())
-                .orElseThrow(() ->
-                        new CategoryNotFoundException("Category not found"));
+        Category category = categoryRepository.findById(
+                request.categoryId()
+        ).orElseThrow(() ->
+                new CategoryNotFoundException("Category not found")
+        );
 
         Product product = new Product(
                 request.name(),
@@ -62,19 +70,64 @@ public class ProductService {
                 request.basePrice()
         );
 
-        product = productRepository.save(product);
-
-        productVariantService.createVariants(
-                product,
-                request.variants()
+        // Общие фотографии.
+        List<MultipartFile> commonImages = selectImages(
+                images,
+                request.commonImageIndexes()
         );
 
         productImageService.createImages(
                 product,
-                images
+                null,
+                commonImages
         );
 
-        return productMapper.toResponse(product);
+        // Проверяем, чтобы один цвет не был добавлен дважды.
+        Set<Long> colorIds = new HashSet<>();
+
+        for (ProductColorCreateRequest colorRequest : request.colors()) {
+
+            if (!colorIds.add(colorRequest.colorId())) {
+                throw new IllegalArgumentException(
+                        "Duplicate color: " + colorRequest.colorId()
+                );
+            }
+
+            Color color = colorRepository.findById(
+                    colorRequest.colorId()
+            ).orElseThrow(() ->
+                    new ColorNotFoundException("Color not found")
+            );
+
+            ProductColor productColor = new ProductColor(
+                    product,
+                    color
+            );
+
+            product.addColor(productColor);
+
+            // Фотографии цвета.
+            List<MultipartFile> colorImages = selectImages(
+                    images,
+                    colorRequest.imageIndexes()
+            );
+
+            productImageService.createImages(
+                    product,
+                    productColor,
+                    colorImages
+            );
+
+            // Размерные варианты.
+            productVariantService.createVariants(
+                    productColor,
+                    colorRequest.variants()
+            );
+        }
+
+        Product savedProduct = productRepository.saveAndFlush(product);
+
+        return productMapper.toResponse(savedProduct);
     }
 
     @Transactional(readOnly = true)
@@ -116,5 +169,32 @@ public class ProductService {
                         new ProductNotFoundException("Product not found"));
 
         productRepository.delete(product);
+    }
+
+    private List<MultipartFile> selectImages(
+            List<MultipartFile> images,
+            List<Integer> indexes
+    ) {
+        if (indexes == null || indexes.isEmpty()) {
+            return List.of();
+        }
+
+        if (images == null || images.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Image indexes provided, but no images were uploaded"
+            );
+        }
+
+        return indexes.stream()
+                .map(index -> {
+                    if (index == null || index < 0 || index >= images.size()) {
+                        throw new IllegalArgumentException(
+                                "Invalid image index: " + index
+                        );
+                    }
+
+                    return images.get(index);
+                })
+                .toList();
     }
 }
