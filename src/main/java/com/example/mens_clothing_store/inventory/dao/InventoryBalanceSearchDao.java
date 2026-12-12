@@ -1,9 +1,6 @@
 package com.example.mens_clothing_store.inventory.dao;
 
-import com.example.mens_clothing_store.catalog.model.Category;
-import com.example.mens_clothing_store.catalog.model.Product;
-import com.example.mens_clothing_store.catalog.model.ProductVariant;
-import com.example.mens_clothing_store.catalog.model.Size;
+import com.example.mens_clothing_store.catalog.model.*;
 import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
@@ -42,8 +39,11 @@ public class InventoryBalanceSearchDao {
         Join<InventoryBalance, ProductVariant> variant =
                 root.join("variant");
 
-        Join<ProductVariant, Product> product =
-                variant.join("product");
+        Join<ProductVariant, ProductColor> productColor =
+                variant.join("productColor");
+
+        Join<ProductColor, Product> product =
+                productColor.join("product");
 
         Join<Product, Category> category =
                 product.join("category");
@@ -54,12 +54,16 @@ public class InventoryBalanceSearchDao {
         Fetch<InventoryBalance, ProductVariant> variantFetch =
                 root.fetch("variant", JoinType.INNER);
 
-        Fetch<ProductVariant, Product> productFetch =
-                variantFetch.fetch("product", JoinType.INNER);
+        Fetch<ProductVariant, ProductColor> productColorFetch =
+                variantFetch.fetch("productColor", JoinType.INNER);
+
+        Fetch<ProductColor, Product> productFetch =
+                productColorFetch.fetch("product", JoinType.INNER);
 
         productFetch.fetch("category", JoinType.INNER);
 
-        variantFetch.fetch("color", JoinType.INNER);
+        productColorFetch.fetch("color", JoinType.INNER);
+
         variantFetch.fetch("size", JoinType.INNER);
 
         List<Predicate> predicates = new ArrayList<>();
@@ -86,7 +90,6 @@ public class InventoryBalanceSearchDao {
         }
 
         cq.select(root);
-
         cq.where(predicates.toArray(new Predicate[0]));
 
         cq.orderBy(
@@ -101,6 +104,7 @@ public class InventoryBalanceSearchDao {
 
         List<InventoryBalance> balances = query.getResultList();
 
+        // Count query
         CriteriaQuery<Long> countQuery =
                 cb.createQuery(Long.class);
 
@@ -110,8 +114,11 @@ public class InventoryBalanceSearchDao {
         Join<InventoryBalance, ProductVariant> countVariant =
                 countRoot.join("variant");
 
-        Join<ProductVariant, Product> countProduct =
-                countVariant.join("product");
+        Join<ProductVariant, ProductColor> countProductColor =
+                countVariant.join("productColor");
+
+        Join<ProductColor, Product> countProduct =
+                countProductColor.join("product");
 
         Join<Product, Category> countCategory =
                 countProduct.join("category");
@@ -143,7 +150,6 @@ public class InventoryBalanceSearchDao {
         }
 
         countQuery.select(cb.count(countRoot));
-
         countQuery.where(
                 countPredicates.toArray(new Predicate[0])
         );

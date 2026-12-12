@@ -1,15 +1,11 @@
 package com.example.mens_clothing_store.user.model;
 
-import com.example.mens_clothing_store.cart.model.Cart;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 
 @Entity
@@ -55,6 +51,18 @@ public class Users {
     public Users(String email, String passwordHash) {
         changeEmail(email);
         changePasswordHash(passwordHash);
+    }
+
+    public static Users register(String email, String phoneNumber, String encodedPassword) {
+        Users user = new Users();
+
+        user.email = email;
+        user.phoneNumber = phoneNumber;
+        user.password = encodedPassword;
+        user.role = UserRole.CUSTOMER;
+        user.enabled = true;
+
+        return user;
     }
 
     public void changeEmail(String email) {

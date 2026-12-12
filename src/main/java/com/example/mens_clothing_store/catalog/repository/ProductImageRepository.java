@@ -15,4 +15,5 @@ public interface ProductImageRepository extends JpaRepository<ProductImage, Long
             Long productId
     );
 
+    List<ProductImage> findAllByProductId(Long productId);
 }

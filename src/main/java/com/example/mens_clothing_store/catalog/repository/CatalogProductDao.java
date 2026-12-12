@@ -1,5 +1,6 @@
 package com.example.mens_clothing_store.catalog.repository;
 
+import aj.org.objectweb.asm.commons.Remapper;
 import com.example.mens_clothing_store.catalog.dto.response.CatalogProductFilter;
 import com.example.mens_clothing_store.catalog.dto.response.CatalogProductResponse;
 import lombok.RequiredArgsConstructor;
@@ -18,56 +19,75 @@ public class CatalogProductDao {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
-    public Page<CatalogProductResponse> findProducts(
+    public Page<CatalogProductResponse> findAll(
             CatalogProductFilter filter,
             Pageable pageable
     ) {
         MapSqlParameterSource params = new MapSqlParameterSource();
 
-        StringBuilder fromWhere = new StringBuilder("""
-                FROM products p
-                JOIN categories c ON c.id = p.category_id
-                LEFT JOIN product_variants pv
-                    ON pv.product_id = p.id
-                    AND pv.is_active = TRUE
+        StringBuilder where = new StringBuilder("""
                 WHERE p.is_active = TRUE
+
+                  AND EXISTS (
+                      SELECT 1
+                      FROM product_colors pc
+                      JOIN product_variants pv
+                        ON pv.product_color_id = pc.id
+                      WHERE pc.product_id = p.id
+                        AND pv.is_active = TRUE
+                  )
                 """);
 
+        // Фильтрация по категории
         if (filter.categoryId() != null) {
-            fromWhere.append(" AND p.category_id = :categoryId ");
+            where.append("""
+                    AND p.category_id = :categoryId
+                    """);
+
             params.addValue("categoryId", filter.categoryId());
         }
 
-        StringBuilder having = new StringBuilder(" HAVING TRUE ");
+        // Фильтрация по диапазону цен
+        if (filter.minPrice() != null || filter.maxPrice() != null) {
 
-        String priceExpression = "COALESCE(MIN(pv.price), p.base_price)";
+            where.append("""
+                    AND EXISTS (
+                        SELECT 1
+                        FROM product_colors pc
+                        JOIN product_variants pv
+                          ON pv.product_color_id = pc.id
+                        WHERE pc.product_id = p.id
+                          AND pv.is_active = TRUE
+                    """);
 
-        if (filter.minPrice() != null) {
-            having.append(" AND ")
-                    .append(priceExpression)
-                    .append(" >= :minPrice ");
+            if (filter.minPrice() != null) {
+                where.append(" AND pv.price >= :minPrice ");
+                params.addValue("minPrice", filter.minPrice());
+            }
 
-            params.addValue("minPrice", filter.minPrice());
+            if (filter.maxPrice() != null) {
+                where.append(" AND pv.price <= :maxPrice ");
+                params.addValue("maxPrice", filter.maxPrice());
+            }
+
+            where.append(")");
         }
 
-        if (filter.maxPrice() != null) {
-            having.append(" AND ")
-                    .append(priceExpression)
-                    .append(" <= :maxPrice ");
-
-            params.addValue("maxPrice", filter.maxPrice());
-        }
-
-        String groupBy = """
-                GROUP BY p.id, p.name, p.base_price, c.name
-                """;
-
-        String dataSql = """
+        // Основной запрос
+        String sql = """
                 SELECT
                     p.id,
                     p.name,
                     c.name AS category_name,
-                    COALESCE(MIN(pv.price), p.base_price) AS price_from,
+
+                    (
+                        SELECT MIN(pv.price)
+                        FROM product_colors pc
+                        JOIN product_variants pv
+                          ON pv.product_color_id = pc.id
+                        WHERE pc.product_id = p.id
+                          AND pv.is_active = TRUE
+                    ) AS price_from,
 
                     (
                         SELECT pi.storage_key
@@ -75,36 +95,42 @@ public class CatalogProductDao {
                         WHERE pi.product_id = p.id
                         ORDER BY
                             pi.is_primary DESC,
+                            (pi.product_color_id IS NULL) DESC,
                             pi.sort_order ASC,
                             pi.id ASC
                         LIMIT 1
                     ) AS primary_image
-                """ + fromWhere + groupBy + having + """
+
+                FROM products p
+                JOIN categories c
+                  ON c.id = p.category_id
+
+                """ + where + """
+
                 ORDER BY p.created_at DESC
                 LIMIT :limit OFFSET :offset
                 """;
 
+        // Запрос для подсчёта общего количества
+        String countSql = """
+                SELECT COUNT(*)
+                FROM products p
+                """ + where;
+
         params.addValue("limit", pageable.getPageSize());
         params.addValue("offset", pageable.getOffset());
 
-        List<CatalogProductResponse> content =
-                jdbcTemplate.query(dataSql, params, (rs, rowNum) ->
-                        new CatalogProductResponse(
-                                rs.getLong("id"),
-                                rs.getString("name"),
-                                rs.getString("category_name"),
-                                rs.getBigDecimal("price_from"),
-                                rs.getString("primary_image")
-                        )
-                );
-
-        String countSql = """
-                SELECT COUNT(*)
-                FROM (
-                    SELECT p.id
-                """ + fromWhere + groupBy + having + """
-                ) AS filtered_products
-                """;
+        List<CatalogProductResponse> content = jdbcTemplate.query(
+                sql,
+                params,
+                (rs, rowNum) -> new CatalogProductResponse(
+                        rs.getLong("id"),
+                        rs.getString("name"),
+                        rs.getString("category_name"),
+                        rs.getBigDecimal("price_from"),
+                        rs.getString("primary_image")
+                )
+        );
 
         Long total = jdbcTemplate.queryForObject(
                 countSql,
@@ -115,7 +141,7 @@ public class CatalogProductDao {
         return new PageImpl<>(
                 content,
                 pageable,
-                total == null ? 0 : total
+                total != null ? total : 0L
         );
     }
 }

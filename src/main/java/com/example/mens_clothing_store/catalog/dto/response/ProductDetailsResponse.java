@@ -10,6 +10,7 @@ public record ProductDetailsResponse(
         Long defaultVariantId,
         Long defaultColorId,
         Long defaultSizeId,
+        List<ProductImageResponse> commonImages,
         List<ProductColorResponse> colors
 ) {
 }

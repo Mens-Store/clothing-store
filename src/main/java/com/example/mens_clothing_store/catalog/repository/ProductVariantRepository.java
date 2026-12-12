@@ -33,6 +33,19 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
             @Param("productId") Long productId
     );
 
+    @Query("""
+        SELECT pv
+        FROM ProductVariant pv
+        JOIN FETCH pv.productColor pc
+        JOIN FETCH pc.color
+        JOIN FETCH pv.size
+        LEFT JOIN FETCH pv.inventoryBalance
+        WHERE pc.product.id = :productId
+          AND pv.active = TRUE
+        ORDER BY pc.id, pv.size.sortOrder
+        """)
+    List<ProductVariant> findActiveByProductId(Long productId);
+
 
     boolean existsBySku(String sku);
 

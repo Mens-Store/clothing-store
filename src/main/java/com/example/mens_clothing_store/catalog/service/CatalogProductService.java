@@ -1,8 +1,10 @@
 package com.example.mens_clothing_store.catalog.service;
 
 import com.example.mens_clothing_store.catalog.dto.response.*;
+import com.example.mens_clothing_store.catalog.mapper.ProductMapper;
 import com.example.mens_clothing_store.catalog.model.*;
 import com.example.mens_clothing_store.catalog.repository.*;
+import com.example.mens_clothing_store.common.exception.ProductNotFoundException;
 import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -25,122 +27,77 @@ import java.util.stream.Collectors;
 public class CatalogProductService {
 
     private final CatalogProductDao catalogProductDao;
-
     private final ProductRepository productRepository;
+    private final ProductColorRepository productColorRepository;
     private final ProductVariantRepository productVariantRepository;
     private final ProductImageRepository productImageRepository;
-    private final SizeRepository sizeRepository;
+    private final ProductMapper productMapper;
 
-    public Page<CatalogProductResponse> getCatalog(
+    public Page<CatalogProductResponse> getAllProducts(
             CatalogProductFilter filter,
             Pageable pageable
     ) {
-        validateFilter(filter);
+        if (filter.minPrice() != null
+                && filter.maxPrice() != null
+                && filter.minPrice().compareTo(filter.maxPrice()) > 0) {
+            throw new IllegalArgumentException(
+                    "Minimum price cannot be greater than maximum price"
+            );
+        }
 
-        return catalogProductDao.findProducts(filter, pageable);
+        return catalogProductDao.findAll(filter, pageable)
+                .map(row -> new CatalogProductResponse(
+                        row.id(),
+                        row.name(),
+                        row.categoryName(),
+                        row.priceFrom(),
+                        row.primaryImage()
+                ));
     }
 
-    public ProductDetailsResponse getProductDetails(Long productId) {
+    public ProductDetailsResponse getProductById(Long productId) {
 
         Product product = productRepository.findByIdAndActiveTrue(productId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Product not found"
-                ));
-
-        List<ProductVariant> variants =
-                productVariantRepository.findActiveVariantsWithDetails(
-                        productId
+                .orElseThrow(() ->
+                        new ProductNotFoundException(
+                                "Product not found: " + productId
+                        )
                 );
 
-        List<Size> allSizes =
-                sizeRepository.findAllByOrderBySortOrderAsc();
+        List<ProductColor> colors =
+                productColorRepository.findAllByProductIdWithColor(productId);
+
+        List<ProductVariant> variants =
+                productVariantRepository.findActiveByProductId(productId);
 
         List<ProductImage> images =
-                productImageRepository
-                        .findAllByProduct_IdOrderBySortOrderAscIdAsc(
-                                productId
-                        );
+                productImageRepository.findAllByProductId(productId);
 
-        // Группируем варианты по цветам.
         Map<Long, List<ProductVariant>> variantsByColor =
                 variants.stream()
                         .collect(Collectors.groupingBy(
-                                variant -> variant.getProductColor().getId(),
-                                LinkedHashMap::new,
-                                Collectors.toList()
+                                variant -> variant.getProductColor().getId()
                         ));
 
-        // Общие фотографии, не привязанные к цвету.
-        List<ProductImageResponse> commonImages = images.stream()
-                .filter(image -> image.getProductColor() == null)
-                .map(this::mapImage)
+        List<ProductColorResponse> colorResponses = colors.stream()
+                .map(color -> toCatalogColorResponse(
+                        color,
+                        variantsByColor.getOrDefault(color.getId(), List.of()),
+                        images
+                ))
                 .toList();
 
-        List<ProductColorResponse> colors = new ArrayList<>();
-
-        for (List<ProductVariant> colorVariants : variantsByColor.values()) {
-
-            ProductColor productColor =
-                    colorVariants.getFirst().getProductColor();
-
-            Color color = productColor.getColor();
-
-            // Фотографии конкретного ProductColor.
-            List<ProductImageResponse> colorImages = images.stream()
-                    .filter(image ->
-                            image.getProductColor() != null
-                                    && image.getProductColor().getId()
-                                    .equals(productColor.getId())
-                    )
-                    .map(this::mapImage)
-                    .toList();
-
-            // Если фотографий цвета нет, используем общие.
-            if (colorImages.isEmpty()) {
-                colorImages = commonImages;
-            }
-
-            Map<Long, ProductVariant> variantsBySize =
-                    colorVariants.stream()
-                            .collect(Collectors.toMap(
-                                    variant -> variant.getSize().getId(),
-                                    Function.identity()
-                            ));
-
-            List<ProductSizeResponse> sizes = allSizes.stream()
-                    .map(size -> mapSize(
-                            size,
-                            variantsBySize.get(size.getId())
-                    ))
-                    .toList();
-
-            colors.add(new ProductColorResponse(
-                    color.getId(),
-                    color.getName(),
-                    color.getHexCode(),
-                    colorImages,
-                    sizes
-            ));
-        }
-
-        // Определяем вариант по умолчанию.
         ProductVariant defaultVariant = variants.stream()
                 .filter(ProductVariant::isDefaultVariant)
                 .findFirst()
-                .orElseGet(() -> variants.stream()
-                        .filter(variant ->
-                                getAvailableQuantity(variant) > 0
-                        )
-                        .findFirst()
-                        .orElse(variants.isEmpty() ? null : variants.getFirst())
-                );
+                .orElseGet(() -> variants.stream().findFirst().orElse(null));
 
         return new ProductDetailsResponse(
                 product.getId(),
                 product.getName(),
                 product.getDescription(),
                 product.getCategory().getName(),
+
                 defaultVariant != null ? defaultVariant.getId() : null,
                 defaultVariant != null
                         ? defaultVariant.getProductColor().getId()
@@ -148,81 +105,36 @@ public class CatalogProductService {
                 defaultVariant != null
                         ? defaultVariant.getSize().getId()
                         : null,
-                colors
+
+                images.stream()
+                        .filter(image -> image.getProductColor() == null)
+                        .map(productMapper::toProductImageResponse)
+                        .toList(),
+
+                colorResponses
         );
     }
 
-    private ProductSizeResponse mapSize(
-            Size size,
-            ProductVariant variant
+    private ProductColorResponse toCatalogColorResponse(
+            ProductColor productColor,
+            List<ProductVariant> variants,
+            List<ProductImage> images
     ) {
-        if (variant == null) {
-            return new ProductSizeResponse(
-                    null,
-                    size.getId(),
-                    size.getName(),
-                    size.getSortOrder(),
-                    null,
-                    0,
-                    false
-            );
-        }
+        return new ProductColorResponse(
+                productColor.getId(),
+                productColor.getColor().getName(),
+                productColor.getColor().getHexCode(),
 
-        int availableQuantity = getAvailableQuantity(variant);
+                images.stream()
+                        .filter(image -> image.getProductColor() != null)
+                        .filter(image -> image.getProductColor().getId()
+                                .equals(productColor.getId()))
+                        .map(productMapper::toProductImageResponse)
+                        .toList(),
 
-        return new ProductSizeResponse(
-                variant.getId(),
-                size.getId(),
-                size.getName(),
-                size.getSortOrder(),
-                variant.getPrice(),
-                availableQuantity,
-                availableQuantity > 0
+                variants.stream()
+                        .map(productMapper::toProductSizeResponse)
+                        .toList()
         );
-    }
-
-    private int getAvailableQuantity(ProductVariant variant) {
-
-        InventoryBalance balance = variant.getInventoryBalance();
-
-        if (balance == null) {
-            return 0;
-        }
-
-        return Math.max(0, balance.getAvailableQuantity());
-    }
-
-    private ProductImageResponse mapImage(ProductImage image) {
-        return new ProductImageResponse(
-                image.getId(),
-                image.getStorageKey(),
-                image.getSortOrder(),
-                image.isPrimary()
-        );
-    }
-
-    private void validateFilter(CatalogProductFilter filter) {
-
-        if (filter.minPrice() != null &&
-                filter.minPrice().signum() < 0) {
-            throw new IllegalArgumentException(
-                    "Minimum price cannot be negative"
-            );
-        }
-
-        if (filter.maxPrice() != null &&
-                filter.maxPrice().signum() < 0) {
-            throw new IllegalArgumentException(
-                    "Maximum price cannot be negative"
-            );
-        }
-
-        if (filter.minPrice() != null &&
-                filter.maxPrice() != null &&
-                filter.minPrice().compareTo(filter.maxPrice()) > 0) {
-            throw new IllegalArgumentException(
-                    "Minimum price cannot be greater than maximum price"
-            );
-        }
     }
 }

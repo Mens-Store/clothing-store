@@ -21,11 +21,11 @@ public class CatalogProductController {
     private final CatalogProductService catalogProductService;
 
     @GetMapping
-    public ResponseEntity<Page<CatalogProductResponse>> getCatalog(
+    public ResponseEntity<Page<CatalogProductResponse>> getAllProducts(
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
-            @PageableDefault(size = 12) Pageable pageable
+            @PageableDefault(size = 20) Pageable pageable
     ) {
         CatalogProductFilter filter = new CatalogProductFilter(
                 categoryId,
@@ -34,16 +34,16 @@ public class CatalogProductController {
         );
 
         return ResponseEntity.ok(
-                catalogProductService.getCatalog(filter, pageable)
+                catalogProductService.getAllProducts(filter, pageable)
         );
     }
 
     @GetMapping("/{productId}")
-    public ResponseEntity<ProductDetailsResponse> getProductDetails(
+    public ResponseEntity<ProductDetailsResponse> getProductById(
             @PathVariable Long productId
     ) {
         return ResponseEntity.ok(
-                catalogProductService.getProductDetails(productId)
+                catalogProductService.getProductById(productId)
         );
     }
 }
