@@ -24,4 +24,10 @@ public class Color {
 
     @Column(name = "hex_code", length = 7)
     private String hexCode;
+
+    public Color(String name, String code, String hexCode) {
+        this.name = name;
+        this.code = code;
+        this.hexCode = hexCode;
+    }
 }

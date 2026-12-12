@@ -42,7 +42,7 @@ public class Product {
             cascade = CascadeType.ALL,
             orphanRemoval = true
     )
-    private List<ProductVariant> variants = new ArrayList<>();
+    private List<ProductColor> colors = new ArrayList<>();
 
     @OneToMany(
             mappedBy = "product",
@@ -57,7 +57,6 @@ public class Product {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-
     public Product(
             String name,
             String description,
@@ -70,17 +69,32 @@ public class Product {
         changeBasePrice(basePrice);
     }
 
-    public void addVariant(ProductVariant variant) {
-        if (variant == null) {
-            throw new IllegalArgumentException("Variant cannot be null");
+    public void addColor(ProductColor productColor) {
+        if (productColor == null) {
+            throw new IllegalArgumentException(
+                    "ProductColor cannot be null"
+            );
         }
 
-        if (variants.contains(variant)) {
-            return;
+        if (productColor.getProduct() != this) {
+            throw new IllegalArgumentException(
+                    "ProductColor belongs to another product"
+            );
         }
 
-        variants.add(variant);
-        variant.setProduct(this);
+        boolean alreadyExists = colors.stream()
+                .anyMatch(existing ->
+                        existing.getColor().getId()
+                                .equals(productColor.getColor().getId())
+                );
+
+        if (alreadyExists) {
+            throw new IllegalArgumentException(
+                    "This color already exists for the product"
+            );
+        }
+
+        colors.add(productColor);
     }
 
     public void changeName(String newName) {
@@ -128,8 +142,11 @@ public class Product {
     }
 
     public void addImage(ProductImage image) {
-        if (image == null) {
-            throw new IllegalArgumentException("Image cannot be null");
+        if (image.getProductColor() != null
+                && image.getProductColor().getProduct() != this) {
+            throw new IllegalArgumentException(
+                    "Image color belongs to another product"
+            );
         }
 
         if (images.size() >= 10) {
@@ -139,6 +156,8 @@ public class Product {
         if (images.contains(image)) {
             throw new IllegalStateException("Image is already attached to this product");
         }
+
+
 
         images.add(image);
         image.setProduct(this);

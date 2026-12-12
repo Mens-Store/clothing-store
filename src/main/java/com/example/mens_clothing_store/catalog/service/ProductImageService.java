@@ -1,6 +1,7 @@
 package com.example.mens_clothing_store.catalog.service;
 
 import com.example.mens_clothing_store.catalog.dto.response.ProductImageResponse;
+import com.example.mens_clothing_store.catalog.model.ProductColor;
 import com.example.mens_clothing_store.catalog.model.ProductImage;
 import com.example.mens_clothing_store.catalog.repository.ProductImageRepository;
 import com.example.mens_clothing_store.catalog.model.Product;
@@ -34,10 +35,11 @@ public class ProductImageService {
     @Transactional
     public void createImages(
             Product product,
+            ProductColor productColor,
             List<MultipartFile> images
     ) {
         if (images == null || images.isEmpty()) {
-            throw new RuntimeException("Request is null");
+            return;
         }
 
         if (images.size() > MAX_IMAGES) {
@@ -61,8 +63,6 @@ public class ProductImageService {
                 }
         );
 
-        List<ProductImage> productImages = new ArrayList<>();
-
         for (int i = 0; i < images.size(); i++) {
 
             MultipartFile file = images.get(i);
@@ -71,15 +71,17 @@ public class ProductImageService {
 
             savedKeys.add(storageKey);
 
-            ProductImage productImage = new ProductImage();
+            ProductImage productImage = new ProductImage(
+                    product,
+                    productColor,
+                    storageKey
+            );
 
             product.addImage(productImage);
 
             productImage.setStorageKey(storageKey);
             productImage.setSortOrder(i);
             productImage.setPrimary(i == 0);
-
-            productImages.add(productImage);
         }
 
     }

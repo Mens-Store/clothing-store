@@ -6,19 +6,46 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ProductVariantRepository extends JpaRepository<ProductVariant, Long> {
-    boolean existsBySku(String sku);
 
-    boolean existsByProductIdAndColorIdAndSizeId(
-            Long productId,
-            Long colorId,
-            Long sizeId
+
+    @Query("""
+        SELECT DISTINCT pv
+        FROM ProductVariant pv
+        JOIN FETCH pv.productColor pc
+        JOIN FETCH pc.color
+        JOIN FETCH pc.product
+        JOIN FETCH pv.size
+        LEFT JOIN FETCH pv.inventoryBalance
+        WHERE pc.product.id = :productId
+          AND pv.active = TRUE
+        ORDER BY pc.color.id, pv.size.sortOrder, pv.id
+        """)
+    List<ProductVariant> findActiveVariantsWithDetails(
+            @Param("productId") Long productId
     );
+
+
+    boolean existsBySku(String sku);
 
     boolean existsBySkuAndIdNot(@NotBlank @Size(max = 50) String sku, Long variantId);
 
-    boolean existsByProductIdAndColorIdAndSizeIdAndIdNot(Long id, @NotNull @Positive Long aLong, @NotNull @Positive Long aLong1, Long variantId);
+    boolean existsByProductColorIdAndSizeId(
+            Long productColorId,
+            Long sizeId
+    );
+
+    Optional<ProductVariant> findByIdAndProductColorId(
+            Long id,
+            Long productColorId
+    );
+
 }

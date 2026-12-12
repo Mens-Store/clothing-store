@@ -21,4 +21,9 @@ public class Size {
 
     @Column(name = "sort_order")
     private Integer sortOrder;
+
+    public Size(String name, Integer sortOrder) {
+        this.name = name;
+        this.sortOrder = sortOrder;
+    }
 }

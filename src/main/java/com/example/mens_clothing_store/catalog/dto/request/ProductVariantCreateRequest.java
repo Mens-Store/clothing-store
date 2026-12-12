@@ -12,10 +12,6 @@ public record ProductVariantCreateRequest(
 
         @NotNull
         @Positive
-        Long colorId,
-
-        @NotNull
-        @Positive
         Long sizeId,
 
         @DecimalMin("0.01")

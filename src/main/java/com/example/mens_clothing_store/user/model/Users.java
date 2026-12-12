@@ -2,6 +2,7 @@ package com.example.mens_clothing_store.user.model;
 
 import com.example.mens_clothing_store.cart.model.Cart;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -9,46 +10,102 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Entity
-@Table(name = "users")
+@Table(
+        name = "users",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_users_email",
+                        columnNames = "email"
+                )
+        }
+)
 @Getter
-@Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Users {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 254)
     private String email;
 
-    @Column(nullable = false)
+    @Column(name = "password", nullable = false, length = 255)
     private String password;
 
+    @Column(name = "phone_number", length = 20)
+    private String phoneNumber;
+
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private UserRole role;
-
-    @Column(name = "first_name", nullable = false)
-    private String firstName;
-
-    @Column(name = "last_name", nullable = false)
-    private String lastName;
+    @Column(nullable = false, length = 30)
+    private UserRole role = UserRole.CUSTOMER;
 
     @Column(nullable = false)
-    private String phone;
+    private boolean enabled = true;
 
-    @Column(name = "is_active", nullable = false)
-    private boolean active = true;
-
-    @OneToMany(mappedBy = "user")
-    private List<Address> addresses = new ArrayList<>();
-
-    @OneToOne(mappedBy = "user")
-    private Cart cart;
-
-    @Column(name = "created_at", nullable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+    public Users(String email, String passwordHash) {
+        changeEmail(email);
+        changePasswordHash(passwordHash);
+    }
+
+    public void changeEmail(String email) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Email cannot be blank");
+        }
+
+        this.email = email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public void changePasswordHash(String password) {
+        if (password == null || password.isBlank()) {
+            throw new IllegalArgumentException("Password hash cannot be blank");
+        }
+
+        this.password = password;
+    }
+
+    public void changePhoneNumber(String phoneNumber) {
+        if (phoneNumber != null && phoneNumber.isBlank()) {
+            throw new IllegalArgumentException("Phone number cannot be blank");
+        }
+
+        this.phoneNumber = phoneNumber == null ? null : phoneNumber.trim();
+    }
+
+    public void changeRole(UserRole role) {
+        if (role == null) {
+            throw new IllegalArgumentException("Role cannot be null");
+        }
+
+        this.role = role;
+    }
+
+    public void enable() {
+        this.enabled = true;
+    }
+
+    public void disable() {
+        this.enabled = false;
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        LocalDateTime now = LocalDateTime.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = LocalDateTime.now();
+    }
 }

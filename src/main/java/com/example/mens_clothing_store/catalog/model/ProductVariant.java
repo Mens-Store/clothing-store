@@ -5,10 +5,10 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 
-@Entity
 @Table(
         name = "product_variants",
         uniqueConstraints = {
@@ -18,14 +18,11 @@ import java.math.BigDecimal;
                 ),
                 @UniqueConstraint(
                         name = "uk_product_color_size",
-                        columnNames = {
-                                "product_id",
-                                "color_id",
-                                "size_id"
-                        }
+                        columnNames = {"product_color_id", "size_id"}
                 )
         }
 )
+@Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductVariant {
@@ -34,16 +31,12 @@ public class ProductVariant {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "product_id", nullable = false)
-    private Product product;
-
     @Column(nullable = false, length = 50)
     private String sku;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "color_id", nullable = false)
-    private Color color;
+    @JoinColumn(name = "product_color_id", nullable = false)
+    private ProductColor productColor;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "size_id", nullable = false)
@@ -55,6 +48,9 @@ public class ProductVariant {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    @Column(name = "is_default", nullable = false)
+    private boolean defaultVariant;
+
     @OneToOne(
             mappedBy = "variant",
             fetch = FetchType.LAZY,
@@ -63,37 +59,42 @@ public class ProductVariant {
     )
     private InventoryBalance inventoryBalance;
 
-    public void attachInventoryBalance(InventoryBalance balance) {
-        if (balance == null) {
-            throw new IllegalArgumentException("Balance cannot be null");
-        }
-
-        this.inventoryBalance = balance;
-        balance.setProduct(this);
-    }
 
     public ProductVariant(
-            Product product,
+            ProductColor productColor,
             String sku,
-            Color color,
             Size size,
             BigDecimal price
     ) {
-        validateProduct(product);
+        if (productColor == null) {
+            throw new IllegalArgumentException(
+                    "ProductColor cannot be null"
+            );
+        }
+
         validateSku(sku);
-        validateColor(color);
         validateSize(size);
         validatePrice(price);
 
-        this.product = product;
+        this.productColor = productColor;
         this.sku = sku.trim();
-        this.color = color;
         this.size = size;
         this.price = price;
     }
 
-    public void setProduct(Product product) {
-        this.product = product;
+    public void attachInventoryBalance(InventoryBalance balance) {
+        if (balance == null) {
+            throw new IllegalArgumentException(
+                    "Balance cannot be null"
+            );
+        }
+
+        this.inventoryBalance = balance;
+        balance.setVariant(this);
+    }
+
+    public void setProductColor(ProductColor productColor) {
+        this.productColor = productColor;
     }
 
     public void changePrice(BigDecimal newPrice) {
@@ -159,5 +160,13 @@ public class ProductVariant {
                     "Price must be positive"
             );
         }
+    }
+
+    public void markAsDefault() {
+        this.defaultVariant = true;
+    }
+
+    public void removeDefault() {
+        this.defaultVariant = false;
     }
 }
