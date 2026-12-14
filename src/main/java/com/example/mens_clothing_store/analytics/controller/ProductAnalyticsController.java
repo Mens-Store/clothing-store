@@ -5,6 +5,7 @@ import com.example.mens_clothing_store.analytics.model.FinancialAnalyticsType;
 import com.example.mens_clothing_store.analytics.model.ProductAnalyticsType;
 import com.example.mens_clothing_store.analytics.service.ProductAnalyticsService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -25,6 +26,7 @@ public class ProductAnalyticsController {
         this.analyticsService = analyticsService;
     }
 
+    @PreAuthorize("hasRole('ADMIN') or #type.name() == 'SALES'")
     @GetMapping("/top-products")
     public TopProductsPageResponse getTopProducts(
             @RequestParam ProductAnalyticsType type,
