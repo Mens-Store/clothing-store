@@ -12,7 +12,6 @@ import javax.crypto.SecretKey;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
-import java.util.function.Function;
 
 @Service
 public class JwtService {
@@ -36,16 +35,12 @@ public class JwtService {
                 .compact();
     }
 
-    public String extractUserName(String token) {
-        return extractClaim(token, Claims::getSubject);
-    }
-
-    private <T> T extractClaim(String token, Function<Claims, T> claimResolver) {
-        final Claims claims = extractAllClaims(token);
-        return claimResolver.apply(claims);
-    }
-
-    private Claims extractAllClaims(String token) {
+    /**
+     * Verifies the signature and the expiration date in a single parsing pass.
+     * Tampered or expired tokens fail with {@link JwtException} subclasses
+     * (for example {@code ExpiredJwtException}), so callers get a clear reason.
+     */
+    public Claims parseToken(String token) {
         return Jwts.parser()
                 .verifyWith(signingKey)
                 .build()
@@ -53,17 +48,8 @@ public class JwtService {
                 .getPayload();
     }
 
-    public boolean validateToken(String token, UserDetails userDetails) {
-        final String userName = extractUserName(token);
-        return (userName.equals(userDetails.getUsername()) && !isTokenExpired(token));
-    }
-
-    private boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
-    }
-
-    private Date extractExpiration(String token) {
-        return extractClaim(token, Claims::getExpiration);
+    public boolean isIssuedFor(Claims claims, UserDetails userDetails) {
+        return userDetails.getUsername().equals(claims.getSubject());
     }
 
     private static SecretKey createSigningKey(String secret) {

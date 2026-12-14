@@ -2,24 +2,24 @@ package com.example.mens_clothing_store.user.service;
 
 import com.example.mens_clothing_store.common.exception.EmailAlreadyExistsException;
 import com.example.mens_clothing_store.common.security.JwtService;
+import com.example.mens_clothing_store.user.dto.request.RefreshTokenRequest;
 import com.example.mens_clothing_store.user.dto.request.UserLoginRequest;
 import com.example.mens_clothing_store.user.dto.request.UserRegistrationRequest;
 import com.example.mens_clothing_store.user.dto.response.AuthResponse;
+import com.example.mens_clothing_store.user.dto.response.TokenResponse;
 import com.example.mens_clothing_store.user.dto.response.UserResponse;
 import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
 import com.example.mens_clothing_store.user.repository.UserRepository;
-import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.Locale;
 
 @Service
@@ -30,6 +30,7 @@ public class UserService {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenService refreshTokenService;
 
     @Transactional
     public AuthResponse register(UserRegistrationRequest request) {
@@ -49,20 +50,11 @@ public class UserService {
 
         Users savedUser = userRepository.save(user);
 
-        String token = jwtService.generateToken(savedUser.getEmail());
-
-        UserResponse userResponse = new UserResponse(
-                savedUser.getId(),
-                savedUser.getEmail(),
-                savedUser.getRole(),
-                savedUser.getPhoneNumber(),
-                savedUser.getCreatedAt()
-        );
-
-        return new AuthResponse(userResponse, token);
+        return buildAuthResponse(savedUser);
     }
 
-    public String login(UserLoginRequest request) {
+    @Transactional
+    public AuthResponse login(UserLoginRequest request) {
 
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
@@ -71,6 +63,39 @@ public class UserService {
                 )
         );
 
-        return jwtService.generateToken(authentication.getName());
+        Users user = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+
+        return buildAuthResponse(user);
+    }
+
+    public TokenResponse refresh(RefreshTokenRequest request) {
+        RefreshTokenService.RotationResult rotation = refreshTokenService.rotate(request.refreshToken());
+
+        return new TokenResponse(
+                jwtService.generateToken(rotation.user().getEmail()),
+                rotation.refreshToken()
+        );
+    }
+
+    public void logout(RefreshTokenRequest request) {
+        refreshTokenService.revoke(request.refreshToken());
+    }
+
+    private AuthResponse buildAuthResponse(Users user) {
+        String accessToken = jwtService.generateToken(user.getEmail());
+        String refreshToken = refreshTokenService.issue(user);
+
+        return new AuthResponse(toUserResponse(user), accessToken, refreshToken);
+    }
+
+    private static UserResponse toUserResponse(Users user) {
+        return new UserResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getRole(),
+                user.getPhoneNumber(),
+                user.getCreatedAt()
+        );
     }
 }

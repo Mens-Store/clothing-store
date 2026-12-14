@@ -5,4 +5,7 @@ spring:
 security:
   jwt:
     secret: ${JWT_SECRET:}
-    expiration: ${JWT_EXPIRATION:PT24H}
+    expiration: ${JWT_EXPIRATION:PT15M}
+  refresh-token:
+    expiration: ${REFRESH_TOKEN_EXPIRATION:P30D}
+    rotation-grace-period: ${REFRESH_ROTATION_GRACE:PT5S}

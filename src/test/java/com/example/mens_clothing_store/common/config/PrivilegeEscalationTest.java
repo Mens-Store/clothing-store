@@ -1,14 +1,17 @@
 package com.example.mens_clothing_store.common.config;
 
+import com.example.mens_clothing_store.common.security.ApiErrorResponseWriter;
 import com.example.mens_clothing_store.common.security.JwtConfiguration;
 import com.example.mens_clothing_store.common.security.JwtService;
 import com.example.mens_clothing_store.common.security.JwtTestSecrets;
+import com.example.mens_clothing_store.common.security.RestAccessDeniedHandler;
 import com.example.mens_clothing_store.common.security.RestAuthenticationEntryPoint;
 import com.example.mens_clothing_store.user.controller.UserController;
 import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
 import com.example.mens_clothing_store.user.repository.UserRepository;
 import com.example.mens_clothing_store.user.service.MyUserDetailsService;
+import com.example.mens_clothing_store.user.service.RefreshTokenService;
 import com.example.mens_clothing_store.user.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -45,6 +48,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtService.class,
         MyUserDetailsService.class,
         RestAuthenticationEntryPoint.class,
+        RestAccessDeniedHandler.class,
+        ApiErrorResponseWriter.class,
         UserService.class
 })
 class PrivilegeEscalationTest {
@@ -60,6 +65,9 @@ class PrivilegeEscalationTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private RefreshTokenService refreshTokenService;
 
     @Test
     void registrationIgnoresClientSuppliedAdminRole() throws Exception {

@@ -1,8 +1,10 @@
 package com.example.mens_clothing_store.user.controller;
 
+import com.example.mens_clothing_store.user.dto.request.RefreshTokenRequest;
 import com.example.mens_clothing_store.user.dto.request.UserLoginRequest;
 import com.example.mens_clothing_store.user.dto.request.UserRegistrationRequest;
 import com.example.mens_clothing_store.user.dto.response.AuthResponse;
+import com.example.mens_clothing_store.user.dto.response.TokenResponse;
 import com.example.mens_clothing_store.user.service.UserService;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
@@ -29,10 +31,24 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<String> login(
+    public ResponseEntity<AuthResponse> login(
             @Valid @RequestBody UserLoginRequest userRequest
     ) {
-        String token = userService.login(userRequest);
-        return ResponseEntity.ok(token);
+        return ResponseEntity.ok(userService.login(userRequest));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<TokenResponse> refresh(
+            @Valid @RequestBody RefreshTokenRequest request
+    ) {
+        return ResponseEntity.ok(userService.refresh(request));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @Valid @RequestBody RefreshTokenRequest request
+    ) {
+        userService.logout(request);
+        return ResponseEntity.noContent().build();
     }
 }

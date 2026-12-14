@@ -3,12 +3,15 @@ package com.example.mens_clothing_store.common.config;
 import com.example.mens_clothing_store.analytics.controller.ProductAnalyticsController;
 import com.example.mens_clothing_store.analytics.dto.TopProductsPageResponse;
 import com.example.mens_clothing_store.analytics.service.ProductAnalyticsService;
+import com.example.mens_clothing_store.common.security.ApiErrorResponseWriter;
 import com.example.mens_clothing_store.common.security.JwtConfiguration;
 import com.example.mens_clothing_store.common.security.JwtService;
 import com.example.mens_clothing_store.common.security.JwtTestSecrets;
+import com.example.mens_clothing_store.common.security.RestAccessDeniedHandler;
 import com.example.mens_clothing_store.common.security.RestAuthenticationEntryPoint;
 import com.example.mens_clothing_store.user.controller.UserController;
 import com.example.mens_clothing_store.user.dto.response.AuthResponse;
+import com.example.mens_clothing_store.user.dto.response.TokenResponse;
 import com.example.mens_clothing_store.user.dto.response.UserResponse;
 import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
@@ -20,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -33,9 +37,11 @@ import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {ProductAnalyticsController.class, UserController.class})
@@ -50,6 +56,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtService.class,
         MyUserDetailsService.class,
         RestAuthenticationEntryPoint.class,
+        RestAccessDeniedHandler.class,
+        ApiErrorResponseWriter.class,
         SecurityAccessRulesTest.ProbeController.class
 })
 class SecurityAccessRulesTest {
@@ -80,6 +88,28 @@ class SecurityAccessRulesTest {
         mockMvc.perform(get("/api/admin/probe")
                         .header("Authorization", bearer(UserRole.CUSTOMER)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void urlLevel403IsReturnedAsStructuredJson() throws Exception {
+        mockMvc.perform(get("/api/admin/probe")
+                        .header("Authorization", bearer(UserRole.CUSTOMER)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"))
+                .andExpect(jsonPath("$.message").value("Access denied"))
+                .andExpect(jsonPath("$.path").value("/api/admin/probe"));
+    }
+
+    @Test
+    void methodLevel403UsesTheSameStructuredJson() throws Exception {
+        mockMvc.perform(get("/api/catalog/admin-only")
+                        .header("Authorization", bearer(UserRole.CUSTOMER)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"))
+                .andExpect(jsonPath("$.message").value("Access denied"))
+                .andExpect(jsonPath("$.path").value("/api/catalog/admin-only"));
     }
 
     @Test
@@ -175,7 +205,8 @@ class SecurityAccessRulesTest {
     void registrationIsPublic() throws Exception {
         when(userService.register(any())).thenReturn(new AuthResponse(
                 new UserResponse(1L, "new@example.com", UserRole.CUSTOMER, "+79990000000", null),
-                "token"
+                "token",
+                "refresh-token"
         ));
 
         mockMvc.perform(post("/api/auth/register")
@@ -190,6 +221,26 @@ class SecurityAccessRulesTest {
                                 }
                                 """))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void refreshEndpointIsPublic() throws Exception {
+        when(userService.refresh(any())).thenReturn(new TokenResponse("access-token", "refresh-token"));
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"refresh-token\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void logoutEndpointIsPublic() throws Exception {
+        mockMvc.perform(post("/api/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"refresh-token\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(userService).logout(any());
     }
 
     @Test
@@ -242,6 +293,12 @@ class SecurityAccessRulesTest {
         @GetMapping("/api/catalog/probe")
         String catalogProbe() {
             return "catalog-ok";
+        }
+
+        @PreAuthorize("hasRole('ADMIN')")
+        @GetMapping("/api/catalog/admin-only")
+        String catalogAdminOnly() {
+            return "catalog-admin-ok";
         }
 
         @GetMapping("/uploads/probe")
