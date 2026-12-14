@@ -12,7 +12,9 @@ import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
 import com.example.mens_clothing_store.user.repository.UserRepository;
 import com.example.mens_clothing_store.user.service.MyUserDetailsService;
+import com.example.mens_clothing_store.user.service.RefreshTokenService;
 import com.example.mens_clothing_store.user.service.UserService;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -29,6 +31,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -68,17 +71,24 @@ class AuthEndpointTest {
     @MockitoBean
     private UserRepository userRepository;
 
+    @MockitoBean
+    private RefreshTokenService refreshTokenService;
+
     @Test
-    void validCredentialsReturnTokenForRegisteredUser() throws Exception {
+    void validCredentialsReturnTokenPairForRegisteredUser() throws Exception {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user()));
+        when(refreshTokenService.issue(any(Users.class))).thenReturn("refresh-token-value");
 
         MvcResult result = mockMvc.perform(loginRequest(PASSWORD))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").value("refresh-token-value"))
+                .andExpect(jsonPath("$.user.email").value(EMAIL))
                 .andReturn();
 
-        String token = result.getResponse().getContentAsString();
+        String accessToken = JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken");
 
-        assertThat(jwtService.parseToken(token).getSubject()).isEqualTo(EMAIL);
+        assertThat(jwtService.parseToken(accessToken).getSubject()).isEqualTo(EMAIL);
     }
 
     @Test

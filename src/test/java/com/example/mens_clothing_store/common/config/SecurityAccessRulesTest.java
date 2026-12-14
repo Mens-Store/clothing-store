@@ -203,7 +203,8 @@ class SecurityAccessRulesTest {
     void registrationIsPublic() throws Exception {
         when(userService.register(any())).thenReturn(new AuthResponse(
                 new UserResponse(1L, "new@example.com", UserRole.CUSTOMER, "+79990000000", null),
-                "token"
+                "token",
+                "refresh-token"
         ));
 
         mockMvc.perform(post("/api/auth/register")

@@ -11,6 +11,7 @@ import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
 import com.example.mens_clothing_store.user.repository.UserRepository;
 import com.example.mens_clothing_store.user.service.MyUserDetailsService;
+import com.example.mens_clothing_store.user.service.RefreshTokenService;
 import com.example.mens_clothing_store.user.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -64,6 +65,9 @@ class PrivilegeEscalationTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private RefreshTokenService refreshTokenService;
 
     @Test
     void registrationIgnoresClientSuppliedAdminRole() throws Exception {
