@@ -2,6 +2,7 @@ package com.example.mens_clothing_store.common.config;
 
 import com.example.mens_clothing_store.common.security.JwtService;
 import com.example.mens_clothing_store.user.service.MyUserDetailsService;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -71,14 +72,20 @@ public class JwtFilter extends OncePerRequestFilter {
             return;
         }
 
-        String email = jwtService.extractUserName(token);
+        Claims claims = jwtService.parseToken(token);
+        String email = claims.getSubject();
+
+        if (!StringUtils.hasText(email)) {
+            throw new BadCredentialsException("JWT does not contain a subject");
+        }
+
         UserDetails userDetails = userDetailsService.loadUserByUsername(email);
 
         if (!userDetails.isEnabled()) {
             throw new DisabledException("User is disabled");
         }
 
-        if (!jwtService.validateToken(token, userDetails)) {
+        if (!jwtService.isIssuedFor(claims, userDetails)) {
             throw new BadCredentialsException("Invalid JWT");
         }
 

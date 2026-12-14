@@ -3,6 +3,7 @@ package com.example.mens_clothing_store.common.security;
 import com.example.mens_clothing_store.user.model.UserPrincipal;
 import com.example.mens_clothing_store.user.model.Users;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
@@ -12,7 +13,9 @@ import org.junit.jupiter.api.Test;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
+import java.util.Date;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,9 +31,10 @@ class JwtServiceTest {
         String token = jwtService.generateToken("user@example.com");
 
         JwtService afterRestart = jwtService(JwtTestSecrets.SECRET, DEFAULT_TTL);
+        Claims claims = afterRestart.parseToken(token);
 
-        assertThat(afterRestart.extractUserName(token)).isEqualTo("user@example.com");
-        assertThat(afterRestart.validateToken(token, principal("user@example.com"))).isTrue();
+        assertThat(claims.getSubject()).isEqualTo("user@example.com");
+        assertThat(afterRestart.isIssuedFor(claims, principal("user@example.com"))).isTrue();
     }
 
     @Test
@@ -39,15 +43,32 @@ class JwtServiceTest {
 
         JwtService otherInstance = jwtService(JwtTestSecrets.OTHER_SECRET, DEFAULT_TTL);
 
-        assertThatThrownBy(() -> otherInstance.validateToken(token, principal("user@example.com")))
+        assertThatThrownBy(() -> otherInstance.parseToken(token))
                 .isInstanceOf(JwtException.class);
+    }
+
+    @Test
+    void expiredTokenFailsWithExpiredJwtException() {
+        Instant issuedAt = Instant.now().minusSeconds(3600);
+
+        String expiredToken = Jwts.builder()
+                .subject("user@example.com")
+                .issuedAt(Date.from(issuedAt))
+                .expiration(Date.from(issuedAt.plusSeconds(60)))
+                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(JwtTestSecrets.SECRET)))
+                .compact();
+
+        assertThatThrownBy(() -> jwtService.parseToken(expiredToken))
+                .isInstanceOf(ExpiredJwtException.class);
     }
 
     @Test
     void configuredTtlIsUsedAsTokenExpiration() {
         Duration customTtl = Duration.ofMinutes(15);
 
-        Claims claims = parse(jwtService(JwtTestSecrets.SECRET, customTtl).generateToken("user@example.com"));
+        Claims claims = jwtService(JwtTestSecrets.SECRET, customTtl).parseToken(
+                jwtService(JwtTestSecrets.SECRET, customTtl).generateToken("user@example.com")
+        );
 
         assertThat(claims.getExpiration().getTime() - claims.getIssuedAt().getTime())
                 .isEqualTo(customTtl.toMillis());
@@ -55,9 +76,9 @@ class JwtServiceTest {
 
     @Test
     void tokenIssuedForAnotherUserIsNotValid() {
-        String token = jwtService.generateToken("user@example.com");
+        Claims claims = jwtService.parseToken(jwtService.generateToken("user@example.com"));
 
-        assertThat(jwtService.validateToken(token, principal("other@example.com"))).isFalse();
+        assertThat(jwtService.isIssuedFor(claims, principal("other@example.com"))).isFalse();
     }
 
     @Test
@@ -103,16 +124,6 @@ class JwtServiceTest {
 
     private static JwtService jwtService(String secret, Duration ttl) {
         return new JwtService(new JwtProperties(secret, ttl));
-    }
-
-    private static Claims parse(String token) {
-        SecretKey key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(JwtTestSecrets.SECRET));
-
-        return Jwts.parser()
-                .verifyWith(key)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
     }
 
     private static UserPrincipal principal(String email) {

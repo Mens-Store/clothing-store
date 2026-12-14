@@ -78,7 +78,7 @@ class AuthEndpointTest {
 
         String token = result.getResponse().getContentAsString();
 
-        assertThat(jwtService.extractUserName(token)).isEqualTo(EMAIL);
+        assertThat(jwtService.parseToken(token).getSubject()).isEqualTo(EMAIL);
     }
 
     @Test
