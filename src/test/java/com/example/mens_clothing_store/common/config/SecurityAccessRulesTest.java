@@ -11,6 +11,7 @@ import com.example.mens_clothing_store.common.security.RestAccessDeniedHandler;
 import com.example.mens_clothing_store.common.security.RestAuthenticationEntryPoint;
 import com.example.mens_clothing_store.user.controller.UserController;
 import com.example.mens_clothing_store.user.dto.response.AuthResponse;
+import com.example.mens_clothing_store.user.dto.response.TokenResponse;
 import com.example.mens_clothing_store.user.dto.response.UserResponse;
 import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
@@ -36,6 +37,7 @@ import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -219,6 +221,26 @@ class SecurityAccessRulesTest {
                                 }
                                 """))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void refreshEndpointIsPublic() throws Exception {
+        when(userService.refresh(any())).thenReturn(new TokenResponse("access-token", "refresh-token"));
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"refresh-token\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void logoutEndpointIsPublic() throws Exception {
+        mockMvc.perform(post("/api/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"refresh-token\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(userService).logout(any());
     }
 
     @Test

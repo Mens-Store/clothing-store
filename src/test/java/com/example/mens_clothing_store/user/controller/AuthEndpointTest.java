@@ -2,6 +2,7 @@ package com.example.mens_clothing_store.user.controller;
 
 import com.example.mens_clothing_store.common.config.JwtFilter;
 import com.example.mens_clothing_store.common.config.SecurityConfiguration;
+import com.example.mens_clothing_store.common.exception.InvalidRefreshTokenException;
 import com.example.mens_clothing_store.common.security.ApiErrorResponseWriter;
 import com.example.mens_clothing_store.common.security.JwtConfiguration;
 import com.example.mens_clothing_store.common.security.JwtService;
@@ -13,6 +14,7 @@ import com.example.mens_clothing_store.user.model.Users;
 import com.example.mens_clothing_store.user.repository.UserRepository;
 import com.example.mens_clothing_store.user.service.MyUserDetailsService;
 import com.example.mens_clothing_store.user.service.RefreshTokenService;
+import com.example.mens_clothing_store.user.service.RefreshTokenService.RotationResult;
 import com.example.mens_clothing_store.user.service.UserService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
@@ -33,7 +35,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -134,6 +138,50 @@ class AuthEndpointTest {
                 .andExpect(jsonPath("$.message").value("Internal server error"));
     }
 
+    @Test
+    void refreshRotatesTokenPair() throws Exception {
+        when(refreshTokenService.rotate("valid-refresh-token"))
+                .thenReturn(new RotationResult(user(), "new-refresh-token"));
+
+        MvcResult result = mockMvc.perform(refreshRequest("/api/auth/refresh", "valid-refresh-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").value("new-refresh-token"))
+                .andReturn();
+
+        String accessToken = JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken");
+
+        assertThat(jwtService.parseToken(accessToken).getSubject()).isEqualTo(EMAIL);
+    }
+
+    @Test
+    void refreshWithInvalidTokenReturnsStructuredUnauthorized() throws Exception {
+        when(refreshTokenService.rotate("invalid-refresh-token"))
+                .thenThrow(new InvalidRefreshTokenException());
+
+        mockMvc.perform(refreshRequest("/api/auth/refresh", "invalid-refresh-token"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Refresh token is invalid or expired"))
+                .andExpect(jsonPath("$.path").value("/api/auth/refresh"));
+    }
+
+    @Test
+    void logoutRevokesTokenAndReturnsNoContent() throws Exception {
+        mockMvc.perform(refreshRequest("/api/auth/logout", "valid-refresh-token"))
+                .andExpect(status().isNoContent());
+
+        verify(refreshTokenService).revoke("valid-refresh-token");
+    }
+
+    @Test
+    void refreshTokenIsNotAcceptedAsAccessToken() throws Exception {
+        mockMvc.perform(get("/api/admin/probe")
+                        .header("Authorization", "Bearer " + "a".repeat(43)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
     private Users user() {
         Users user = Users.register(EMAIL, "+79990000000", passwordEncoder.encode(PASSWORD));
         user.changeRole(UserRole.CUSTOMER);
@@ -149,5 +197,15 @@ class AuthEndpointTest {
                           "password": "%s"
                         }
                         """.formatted(password));
+    }
+
+    private static MockHttpServletRequestBuilder refreshRequest(String path, String refreshToken) {
+        return post(path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                          "refreshToken": "%s"
+                        }
+                        """.formatted(refreshToken));
     }
 }
