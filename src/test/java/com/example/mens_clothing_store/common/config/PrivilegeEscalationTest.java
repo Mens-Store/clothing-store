@@ -3,6 +3,7 @@ package com.example.mens_clothing_store.common.config;
 import com.example.mens_clothing_store.common.security.JwtConfiguration;
 import com.example.mens_clothing_store.common.security.JwtService;
 import com.example.mens_clothing_store.common.security.JwtTestSecrets;
+import com.example.mens_clothing_store.common.security.RestAuthenticationEntryPoint;
 import com.example.mens_clothing_store.user.controller.UserController;
 import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
@@ -43,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtFilter.class,
         JwtService.class,
         MyUserDetailsService.class,
+        RestAuthenticationEntryPoint.class,
         UserService.class
 })
 class PrivilegeEscalationTest {
