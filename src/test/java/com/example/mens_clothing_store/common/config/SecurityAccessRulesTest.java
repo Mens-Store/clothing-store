@@ -3,7 +3,9 @@ package com.example.mens_clothing_store.common.config;
 import com.example.mens_clothing_store.analytics.controller.ProductAnalyticsController;
 import com.example.mens_clothing_store.analytics.dto.TopProductsPageResponse;
 import com.example.mens_clothing_store.analytics.service.ProductAnalyticsService;
+import com.example.mens_clothing_store.common.security.JwtConfiguration;
 import com.example.mens_clothing_store.common.security.JwtService;
+import com.example.mens_clothing_store.common.security.JwtTestSecrets;
 import com.example.mens_clothing_store.user.controller.UserController;
 import com.example.mens_clothing_store.user.dto.response.AuthResponse;
 import com.example.mens_clothing_store.user.dto.response.UserResponse;
@@ -17,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,8 +38,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {ProductAnalyticsController.class, UserController.class})
+@TestPropertySource(properties = {
+        JwtTestSecrets.SECRET_PROPERTY,
+        JwtTestSecrets.EXPIRATION_PROPERTY
+})
 @Import({
         SecurityConfiguration.class,
+        JwtConfiguration.class,
         JwtFilter.class,
         JwtService.class,
         MyUserDetailsService.class,

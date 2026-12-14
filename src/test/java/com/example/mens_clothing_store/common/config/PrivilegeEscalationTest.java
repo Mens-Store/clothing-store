@@ -1,6 +1,8 @@
 package com.example.mens_clothing_store.common.config;
 
+import com.example.mens_clothing_store.common.security.JwtConfiguration;
 import com.example.mens_clothing_store.common.security.JwtService;
+import com.example.mens_clothing_store.common.security.JwtTestSecrets;
 import com.example.mens_clothing_store.user.controller.UserController;
 import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
@@ -14,6 +16,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -30,8 +33,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = UserController.class)
+@TestPropertySource(properties = {
+        JwtTestSecrets.SECRET_PROPERTY,
+        JwtTestSecrets.EXPIRATION_PROPERTY
+})
 @Import({
         SecurityConfiguration.class,
+        JwtConfiguration.class,
         JwtFilter.class,
         JwtService.class,
         MyUserDetailsService.class,
