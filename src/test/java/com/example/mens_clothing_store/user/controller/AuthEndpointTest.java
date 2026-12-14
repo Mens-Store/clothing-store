@@ -2,9 +2,11 @@ package com.example.mens_clothing_store.user.controller;
 
 import com.example.mens_clothing_store.common.config.JwtFilter;
 import com.example.mens_clothing_store.common.config.SecurityConfiguration;
+import com.example.mens_clothing_store.common.security.ApiErrorResponseWriter;
 import com.example.mens_clothing_store.common.security.JwtConfiguration;
 import com.example.mens_clothing_store.common.security.JwtService;
 import com.example.mens_clothing_store.common.security.JwtTestSecrets;
+import com.example.mens_clothing_store.common.security.RestAccessDeniedHandler;
 import com.example.mens_clothing_store.common.security.RestAuthenticationEntryPoint;
 import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
@@ -45,6 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtService.class,
         MyUserDetailsService.class,
         RestAuthenticationEntryPoint.class,
+        RestAccessDeniedHandler.class,
+        ApiErrorResponseWriter.class,
         UserService.class
 })
 class AuthEndpointTest {
