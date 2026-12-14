@@ -10,6 +10,7 @@ import org.springframework.security.authentication.AuthenticationServiceExceptio
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
 
@@ -92,6 +93,20 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.FORBIDDEN,
                 "Access denied",
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleMissingResource(
+            NoResourceFoundException ex,
+            HttpServletRequest request
+    ) {
+        log.debug("Resource not found: {} {}", ex.getHttpMethod(), ex.getResourcePath());
+
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "Resource not found",
                 request.getRequestURI()
         );
     }
