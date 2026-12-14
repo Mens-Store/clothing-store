@@ -1,3 +1,8 @@
 spring:
   profiles:
     active: dev
+
+security:
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiration: ${JWT_EXPIRATION:PT24H}

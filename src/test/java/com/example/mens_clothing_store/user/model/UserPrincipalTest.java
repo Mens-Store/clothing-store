@@ -61,6 +61,23 @@ class UserPrincipalTest {
                 .doesNotContain("ROLE_ADMIN", "ROLE_MANAGER", "ADMIN", "MANAGER");
     }
 
+    @Test
+    void enabledUserIsReportedAsEnabled() {
+        UserPrincipal principal = new UserPrincipal(userWithRole(UserRole.CUSTOMER));
+
+        assertThat(principal.isEnabled()).isTrue();
+    }
+
+    @Test
+    void disabledUserIsReportedAsDisabled() {
+        Users user = userWithRole(UserRole.CUSTOMER);
+        user.disable();
+
+        UserPrincipal principal = new UserPrincipal(user);
+
+        assertThat(principal.isEnabled()).isFalse();
+    }
+
     private static Users userWithRole(UserRole role) {
         Users user = Users.register(
                 "user@example.com",
