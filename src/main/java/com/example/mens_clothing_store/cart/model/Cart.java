@@ -1,6 +1,7 @@
 package com.example.mens_clothing_store.cart.model;
 
 import com.example.mens_clothing_store.catalog.model.ProductVariant;
+import com.example.mens_clothing_store.common.exception.CartItemNotFoundException;
 import com.example.mens_clothing_store.user.model.Users;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -58,7 +59,7 @@ public class Cart {
         this.user = user;
     }
 
-    public void addItem(ProductVariant variant, int quantity) {
+    public CartItem addItem(ProductVariant variant, int quantity) {
         validateQuantity(quantity);
 
         if (variant == null) {
@@ -76,23 +77,26 @@ public class Cart {
 
         if (existingItem != null) {
             existingItem.increaseQuantity(quantity);
-            return;
+            return existingItem;
         }
 
         CartItem item = new CartItem(this, variant, quantity);
         items.add(item);
+        return item;
     }
 
-    public void removeItem(Long itemId) {
+    public CartItem removeItem(Long itemId) {
         CartItem item = findItem(itemId);
         items.remove(item);
+        return item;
     }
 
-    public void changeQuantity(Long itemId, int quantity) {
+    public CartItem changeQuantity(Long itemId, int quantity) {
         validateQuantity(quantity);
 
         CartItem item = findItem(itemId);
         item.changeQuantity(quantity);
+        return item;
     }
 
     public void clear() {
@@ -113,12 +117,18 @@ public class Cart {
         return items.stream()
                 .filter(item -> item.getId() != null && item.getId().equals(itemId))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Cart item not found"));
+                .orElseThrow(() -> new CartItemNotFoundException("Cart item not found"));
     }
 
     private void validateQuantity(int quantity) {
         if (quantity <= 0) {
             throw new IllegalArgumentException("Quantity must be positive");
+        }
+
+        if (quantity > CartItem.MAX_QUANTITY) {
+            throw new IllegalArgumentException(
+                    "Quantity must not exceed " + CartItem.MAX_QUANTITY
+            );
         }
     }
 

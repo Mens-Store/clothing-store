@@ -1,7 +1,9 @@
 package com.example.mens_clothing_store.user.controller;
 
+import com.example.mens_clothing_store.cart.service.CartService;
 import com.example.mens_clothing_store.common.config.JwtFilter;
 import com.example.mens_clothing_store.common.config.SecurityConfiguration;
+import com.example.mens_clothing_store.common.exception.CartCreationException;
 import com.example.mens_clothing_store.common.exception.InvalidRefreshTokenException;
 import com.example.mens_clothing_store.common.security.ApiErrorResponseWriter;
 import com.example.mens_clothing_store.common.security.JwtConfiguration;
@@ -35,6 +37,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -77,6 +80,9 @@ class AuthEndpointTest {
 
     @MockitoBean
     private RefreshTokenService refreshTokenService;
+
+    @MockitoBean
+    private CartService cartService;
 
     @Test
     void validCredentialsReturnTokenPairForRegisteredUser() throws Exception {
@@ -136,6 +142,31 @@ class AuthEndpointTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.status").value(500))
                 .andExpect(jsonPath("$.message").value("Internal server error"));
+    }
+
+    @Test
+    void registrationReturnsInternalServerErrorWhenCartCreationFails() throws Exception {
+        when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
+        when(userRepository.save(any(Users.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        doThrow(new CartCreationException("Could not create cart"))
+                .when(cartService).createForUser(any(Users.class));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "new@example.com",
+                                  "password": "password123",
+                                  "firstName": "John",
+                                  "lastName": "Doe",
+                                  "phone": "+79990000000"
+                                }
+                                """))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.message").value("Could not create cart"))
+                .andExpect(jsonPath("$.path").value("/api/auth/register"));
     }
 
     @Test

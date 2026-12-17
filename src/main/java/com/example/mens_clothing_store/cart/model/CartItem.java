@@ -23,6 +23,8 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CartItem {
 
+    public static final int MAX_QUANTITY = 20;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -61,7 +63,9 @@ public class CartItem {
 
     public void increaseQuantity(int amount) {
         validateQuantity(amount);
-        this.quantity = Math.addExact(this.quantity, amount);
+        int newQuantity = Math.addExact(this.quantity, amount);
+        validateQuantity(newQuantity);
+        this.quantity = newQuantity;
     }
 
     public void decreaseQuantity(int amount) {
@@ -79,6 +83,12 @@ public class CartItem {
     private void validateQuantity(int quantity) {
         if (quantity <= 0) {
             throw new IllegalArgumentException("Quantity must be positive");
+        }
+
+        if (quantity > MAX_QUANTITY) {
+            throw new IllegalArgumentException(
+                    "Quantity must not exceed " + MAX_QUANTITY
+            );
         }
     }
 

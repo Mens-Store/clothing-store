@@ -1,5 +1,6 @@
 package com.example.mens_clothing_store.user.service;
 
+import com.example.mens_clothing_store.cart.service.CartService;
 import com.example.mens_clothing_store.common.exception.EmailAlreadyExistsException;
 import com.example.mens_clothing_store.common.security.JwtService;
 import com.example.mens_clothing_store.user.dto.request.RefreshTokenRequest;
@@ -31,6 +32,7 @@ public class UserService {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
+    private final CartService cartService;
 
     @Transactional
     public AuthResponse register(UserRegistrationRequest request) {
@@ -50,15 +52,19 @@ public class UserService {
 
         Users savedUser = userRepository.save(user);
 
+        cartService.createForUser(savedUser);
+
         return buildAuthResponse(savedUser);
     }
 
     @Transactional
     public AuthResponse login(UserLoginRequest request) {
 
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
-                        request.email(),
+                        email,
                         request.password()
                 )
         );

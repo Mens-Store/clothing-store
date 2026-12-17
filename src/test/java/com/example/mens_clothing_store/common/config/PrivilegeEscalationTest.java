@@ -1,5 +1,6 @@
 package com.example.mens_clothing_store.common.config;
 
+import com.example.mens_clothing_store.cart.service.CartService;
 import com.example.mens_clothing_store.common.security.ApiErrorResponseWriter;
 import com.example.mens_clothing_store.common.security.JwtConfiguration;
 import com.example.mens_clothing_store.common.security.JwtService;
@@ -68,6 +69,9 @@ class PrivilegeEscalationTest {
 
     @MockitoBean
     private RefreshTokenService refreshTokenService;
+
+    @MockitoBean
+    private CartService cartService;
 
     @Test
     void registrationIgnoresClientSuppliedAdminRole() throws Exception {
