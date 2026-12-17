@@ -1,6 +1,5 @@
 package com.example.mens_clothing_store.analytics.repository;
 
-import com.example.mens_clothing_store.analytics.model.ProductAnalyticsType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.springframework.stereotype.Repository;
@@ -8,6 +7,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+
 
 @Repository
 public class ProductAnalyticsDao {
@@ -22,36 +22,47 @@ public class ProductAnalyticsDao {
             LocalDateTime from,
             LocalDateTime to
     ) {
-
         String dateConditions = buildDateConditions(from, to);
 
         String sql = """
-        SELECT COALESCE(SUM(im.quantity * im.sale_price), 0)
-        FROM inventory_movements AS im
-        WHERE im.movement_type = 'SALE'
-        """.formatted(dateConditions);
+                SELECT COALESCE(
+                    SUM(im.quantity * im.sale_price), 0
+                )
+                FROM inventory_movements im
+                WHERE im.movement_type = 'SALE'
+                  AND im.order_id IS NOT NULL
+                  AND im.sale_price IS NOT NULL
+                  %s
+                """.formatted(dateConditions);
 
-        return (BigDecimal) em.createNativeQuery(sql)
-                .getSingleResult();
+        Query query = em.createNativeQuery(sql);
+        setDateParameters(query, from, to);
+
+        return new BigDecimal(query.getSingleResult().toString());
     }
 
     public BigDecimal getTotalGrossProfit(
             LocalDateTime from,
             LocalDateTime to
     ) {
-
         String dateConditions = buildDateConditions(from, to);
 
         String sql = """
-        SELECT COALESCE(
-            SUM(im.quantity * (im.sale_price - im.cost_price)), 0
-        )
-        FROM inventory_movements AS im
-        WHERE im.movement_type = 'SALE'
-        """.formatted(dateConditions);
+                SELECT COALESCE(
+                    SUM(im.quantity * (im.sale_price - im.cost_price)), 0
+                )
+                FROM inventory_movements im
+                WHERE im.movement_type = 'SALE'
+                  AND im.order_id IS NOT NULL
+                  AND im.sale_price IS NOT NULL
+                  AND im.cost_price IS NOT NULL
+                  %s
+                """.formatted(dateConditions);
 
-        return (BigDecimal) em.createNativeQuery(sql)
-                .getSingleResult();
+        Query query = em.createNativeQuery(sql);
+        setDateParameters(query, from, to);
+
+        return new BigDecimal(query.getSingleResult().toString());
     }
 
     public List<Object[]> findTopProductsBySales(
@@ -63,21 +74,26 @@ public class ProductAnalyticsDao {
         String dateConditions = buildDateConditions(from, to);
 
         String sql = """
-            SELECT
-                p.id,
-                p.name,
-                SUM(im.quantity) AS sold_quantity,
-                NULL AS revenue,
-                NULL AS profit
-            FROM inventory_movements im
-            JOIN product_variants pv ON pv.id = im.variant_id
-            JOIN products p ON p.id = pv.product_id
-            WHERE im.movement_type = 'SALE'
-              AND im.order_id 
-            GROUP BY p.id, p.name
-            ORDER BY sold_quantity DESC, p.id
-            LIMIT :size OFFSET :offset
-            """.formatted(dateConditions);
+                SELECT
+                    p.id,
+                    p.name,
+                    SUM(im.quantity) AS sold_quantity,
+                    NULL AS revenue,
+                    NULL AS profit
+                FROM inventory_movements im
+                JOIN product_variants pv
+                    ON pv.id = im.variant_id
+                JOIN product_colors pc
+                    ON pc.id = pv.product_color_id
+                JOIN products p
+                    ON p.id = pc.product_id
+                WHERE im.movement_type = 'SALE'
+                  AND im.order_id IS NOT NULL
+                  %s
+                GROUP BY p.id, p.name
+                ORDER BY sold_quantity DESC, p.id
+                LIMIT :size OFFSET :offset
+                """.formatted(dateConditions);
 
         Query query = em.createNativeQuery(sql);
 
@@ -95,32 +111,38 @@ public class ProductAnalyticsDao {
             int size,
             int offset
     ) {
-
         String dateConditions = buildDateConditions(from, to);
 
         String sql = """
-            SELECT
-                p.id,
-                p.name,
-                SUM(im.quantity) AS sold_quantity,
-                SUM(im.quantity * im.sale_price) AS revenue,
-                SUM(im.quantity * (im.sale_price - im.cost_price)) AS profit
-            FROM inventory_movements im
-            JOIN product_variants pv ON pv.id = im.variant_id
-            JOIN products p ON p.id = pv.product_id
-            WHERE im.movement_type = 'SALE'
-              AND im.order_id IS NOT NULL
-              AND im.sale_price IS NOT NULL
-              AND im.cost_price IS NOT NULL
-            GROUP BY p.id, p.name
-            ORDER BY profit DESC, p.id
-            LIMIT :size OFFSET :offset
-            """.formatted(dateConditions);
+                SELECT
+                    p.id,
+                    p.name,
+                    SUM(im.quantity) AS sold_quantity,
+                    SUM(im.quantity * im.sale_price) AS revenue,
+                    SUM(
+                        im.quantity * (im.sale_price - im.cost_price)
+                    ) AS profit
+                FROM inventory_movements im
+                JOIN product_variants pv
+                    ON pv.id = im.variant_id
+                JOIN product_colors pc
+                    ON pc.id = pv.product_color_id
+                JOIN products p
+                    ON p.id = pc.product_id
+                WHERE im.movement_type = 'SALE'
+                  AND im.order_id IS NOT NULL
+                  AND im.sale_price IS NOT NULL
+                  AND im.cost_price IS NOT NULL
+                  %s
+                GROUP BY p.id, p.name
+                ORDER BY profit DESC, p.id
+                LIMIT :size OFFSET :offset
+                """.formatted(dateConditions);
 
         Query query = em.createNativeQuery(sql);
 
-        query.setParameter("from", from);
-        query.setParameter("to", to);
+        setDateParameters(query, from, to);
+
         query.setParameter("size", size);
         query.setParameter("offset", offset);
 
@@ -134,18 +156,22 @@ public class ProductAnalyticsDao {
         String dateConditions = buildDateConditions(from, to);
 
         String sql = """
-            SELECT COUNT(*)
-            FROM (
-                SELECT p.id
-                FROM inventory_movements im
-                JOIN product_variants pv ON pv.id = im.variant_id
-                JOIN products p ON p.id = pv.product_id
-                WHERE im.movement_type = 'SALE'
-                  AND im.order_id IS NOT NULL
-                  %s
-                GROUP BY p.id
-            ) ranked_products
-            """.formatted(dateConditions);
+                SELECT COUNT(*)
+                FROM (
+                    SELECT p.id
+                    FROM inventory_movements im
+                    JOIN product_variants pv
+                        ON pv.id = im.variant_id
+                    JOIN product_colors pc
+                        ON pc.id = pv.product_color_id
+                    JOIN products p
+                        ON p.id = pc.product_id
+                    WHERE im.movement_type = 'SALE'
+                      AND im.order_id IS NOT NULL
+                      %s
+                    GROUP BY p.id
+                ) ranked_products
+                """.formatted(dateConditions);
 
         Query query = em.createNativeQuery(sql);
 
@@ -161,45 +187,25 @@ public class ProductAnalyticsDao {
         String dateConditions = buildDateConditions(from, to);
 
         String sql = """
-            SELECT COALESCE(SUM(im.quantity), 0)
-            FROM inventory_movements im
-            WHERE im.movement_type = 'SALE'
-              AND im.order_id IS NOT NULL
-              %s
-            """.formatted(dateConditions);
+                SELECT COALESCE(SUM(im.quantity), 0)
+                FROM inventory_movements im
+                WHERE im.movement_type = 'SALE'
+                  AND im.order_id IS NOT NULL
+                  %s
+                """.formatted(dateConditions);
 
         Query query = em.createNativeQuery(sql);
 
         setDateParameters(query, from, to);
 
-        return new BigDecimal(
-                query.getSingleResult().toString()
-        );
+        return new BigDecimal(query.getSingleResult().toString());
     }
 
     public BigDecimal getTotalProfit(
             LocalDateTime from,
             LocalDateTime to
     ) {
-
-        String dateConditions = buildDateConditions(from, to);
-
-        String sql = """
-                SELECT COALESCE(
-                    SUM(im.quantity * (im.sale_price - im.cost_price)),
-                    0
-                )
-                FROM inventory_movements im
-                WHERE im.movement_type = 'SALE'
-                  AND im.order_id IS NOT NULL
-                """.formatted(dateConditions);
-
-        Query query = em.createNativeQuery(sql);
-
-        query.setParameter("from", from);
-        query.setParameter("to", to);
-
-        return new BigDecimal(query.getSingleResult().toString());
+        return getTotalGrossProfit(from, to);
     }
 
     private String buildDateConditions(

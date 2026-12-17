@@ -61,4 +61,18 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
             Long productColorId
     );
 
+    @Query("""
+        SELECT pv
+        FROM ProductVariant pv
+        JOIN FETCH pv.productColor pc
+        JOIN FETCH pc.color
+        JOIN FETCH pc.product
+        JOIN FETCH pv.size
+        LEFT JOIN FETCH pv.inventoryBalance
+        WHERE pv.id = :variantId
+        """)
+    Optional<ProductVariant> findByIdWithDetails(
+            @Param("variantId") Long variantId
+    );
+
 }
