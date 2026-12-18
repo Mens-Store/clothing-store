@@ -42,7 +42,7 @@ public class InventoryMapper {
         return new InventoryMovementResponse(
                 movement.getId(),
                 variant.getId(),
-                variant.getProductColor().getColor().getName(),
+                variant.getProductColor().getProduct().getName(),
                 variant.getSku(),
                 movement.getMovementType(),
                 movement.getQuantity(),

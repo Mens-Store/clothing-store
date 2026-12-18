@@ -1,6 +1,6 @@
 package com.example.mens_clothing_store.inventory.dao;
 
-import com.example.mens_clothing_store.catalog.model.Product;
+import com.example.mens_clothing_store.catalog.model.ProductColor;
 import com.example.mens_clothing_store.catalog.model.ProductVariant;
 import com.example.mens_clothing_store.inventory.model.InventoryMovement;
 import com.example.mens_clothing_store.inventory.model.InventoryMovementType;
@@ -41,13 +41,14 @@ public class InventoryMovementSearchDao {
         Join<InventoryMovement, ProductVariant> variant =
                 root.join("variant", JoinType.INNER);
 
-        Join<ProductVariant, Product> product =
-                variant.join("product", JoinType.INNER);
-
         Fetch<InventoryMovement, ProductVariant> variantFetch =
                 root.fetch("variant", JoinType.INNER);
 
-        variantFetch.fetch("product", JoinType.INNER);
+        Fetch<ProductVariant, ProductColor> productColorFetch =
+                variantFetch.fetch("productColor", JoinType.INNER);
+
+        productColorFetch.fetch("product", JoinType.INNER);
+        productColorFetch.fetch("color", JoinType.INNER);
 
         List<Predicate> predicates = new ArrayList<>();
 
