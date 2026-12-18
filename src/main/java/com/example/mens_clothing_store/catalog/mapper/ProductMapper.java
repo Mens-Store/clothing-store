@@ -5,11 +5,16 @@ import com.example.mens_clothing_store.catalog.model.ProductColor;
 import com.example.mens_clothing_store.catalog.model.ProductImage;
 import com.example.mens_clothing_store.catalog.model.Product;
 import com.example.mens_clothing_store.catalog.model.ProductVariant;
+import com.example.mens_clothing_store.catalog.service.ImageStorageService;
 import com.example.mens_clothing_store.inventory.model.InventoryBalance;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class ProductMapper {
+
+    private final ImageStorageService imageStorageService;
 
     public ProductResponse toResponse(Product product) {
         return new ProductResponse(
@@ -53,7 +58,7 @@ public class ProductMapper {
     public ProductImageResponse toProductImageResponse(ProductImage productImage) {
         return new ProductImageResponse(
                 productImage.getId(),
-                productImage.getStorageKey(),
+                imageStorageService.getImageUrl(productImage.getStorageKey()),
                 productImage.getSortOrder(),
                 productImage.isPrimary()
         );
