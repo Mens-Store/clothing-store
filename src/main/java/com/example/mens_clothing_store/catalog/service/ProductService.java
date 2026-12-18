@@ -147,6 +147,12 @@ public class ProductService {
     @Transactional
     public ProductResponse updateProduct(Long productId, ProductUpdateRequest changedProduct) {
 
+        Boolean active = changedProduct.active();
+
+        if (active == null) {
+            throw new IllegalArgumentException("Active flag is required");
+        }
+
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ProductNotFoundException("Product not found"));
 
@@ -158,6 +164,12 @@ public class ProductService {
         product.changeDescription(changedProduct.description());
         product.changeCategory(category);
         product.changeBasePrice(changedProduct.basePrice());
+
+        if (active) {
+            product.activate();
+        } else {
+            product.deactivate();
+        }
 
         return productMapper.toResponse(product);
     }
