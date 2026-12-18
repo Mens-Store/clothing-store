@@ -2,18 +2,23 @@ package com.example.mens_clothing_store.user.service;
 
 import com.example.mens_clothing_store.cart.service.CartService;
 import com.example.mens_clothing_store.common.exception.CartCreationException;
+import com.example.mens_clothing_store.common.exception.EmailAlreadyExistsException;
 import com.example.mens_clothing_store.common.security.JwtService;
 import com.example.mens_clothing_store.user.dto.request.UserRegistrationRequest;
 import com.example.mens_clothing_store.user.dto.response.AuthResponse;
+import com.example.mens_clothing_store.user.model.UserProfile;
 import com.example.mens_clothing_store.user.model.Users;
+import com.example.mens_clothing_store.user.repository.UserProfileRepository;
 import com.example.mens_clothing_store.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -44,6 +49,9 @@ class UserServiceTest {
     private UserRepository userRepository;
 
     @Mock
+    private UserProfileRepository userProfileRepository;
+
+    @Mock
     private AuthenticationManager authenticationManager;
 
     @Mock
@@ -64,6 +72,7 @@ class UserServiceTest {
     void setUp() {
         service = new UserService(
                 userRepository,
+                userProfileRepository,
                 authenticationManager,
                 jwtService,
                 passwordEncoder,
@@ -73,10 +82,10 @@ class UserServiceTest {
     }
 
     @Test
-    void registrationCreatesUserThenCartThenTokens() {
+    void registrationCreatesUserThenProfileThenCartThenTokens() {
         when(userRepository.existsByEmail(EMAIL)).thenReturn(false);
         when(passwordEncoder.encode(PASSWORD)).thenReturn("encoded-password");
-        when(userRepository.save(any(Users.class))).thenAnswer(invocation -> {
+        when(userRepository.saveAndFlush(any(Users.class))).thenAnswer(invocation -> {
             Users saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 1L);
             return saved;
@@ -90,17 +99,30 @@ class UserServiceTest {
         assertThat(response.accessToken()).isEqualTo("access-token");
         assertThat(response.refreshToken()).isEqualTo("refresh-token");
 
-        InOrder order = inOrder(userRepository, cartService, refreshTokenService);
-        order.verify(userRepository).save(any(Users.class));
+        ArgumentCaptor<UserProfile> profileCaptor = ArgumentCaptor.forClass(UserProfile.class);
+
+        InOrder order = inOrder(
+                userRepository,
+                userProfileRepository,
+                cartService,
+                refreshTokenService
+        );
+        order.verify(userRepository).saveAndFlush(any(Users.class));
+        order.verify(userProfileRepository).save(profileCaptor.capture());
         order.verify(cartService).createForUser(any(Users.class));
         order.verify(refreshTokenService).issue(any(Users.class));
+
+        UserProfile savedProfile = profileCaptor.getValue();
+        assertThat(savedProfile.getUser().getEmail()).isEqualTo(EMAIL);
+        assertThat(savedProfile.getFirstName()).isEqualTo("John");
+        assertThat(savedProfile.getLastName()).isEqualTo("Doe");
     }
 
     @Test
     void registrationRollsBackWhenCartCreationFails() {
         when(userRepository.existsByEmail(EMAIL)).thenReturn(false);
         when(passwordEncoder.encode(PASSWORD)).thenReturn("encoded-password");
-        when(userRepository.save(any(Users.class)))
+        when(userRepository.saveAndFlush(any(Users.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         doThrow(new CartCreationException("Could not create cart"))
                 .when(cartService).createForUser(any(Users.class));
@@ -128,7 +150,7 @@ class UserServiceTest {
 
         verify(transactionManager).rollback(any(TransactionStatus.class));
         verify(transactionManager, never()).commit(any());
-        verify(userRepository).save(any(Users.class));
+        verify(userRepository).saveAndFlush(any(Users.class));
         verify(refreshTokenService, never()).issue(any(Users.class));
     }
 
@@ -137,10 +159,43 @@ class UserServiceTest {
         when(userRepository.existsByEmail(EMAIL)).thenReturn(true);
 
         assertThatThrownBy(() -> service.register(request()))
-                .isInstanceOf(com.example.mens_clothing_store.common.exception.EmailAlreadyExistsException.class);
+                .isInstanceOf(EmailAlreadyExistsException.class)
+                .hasMessage("Email already exists");
 
+        verify(userProfileRepository, never()).save(any(UserProfile.class));
         verify(cartService, never()).createForUser(any(Users.class));
-        verify(userRepository, never()).save(any(Users.class));
+        verify(userRepository, never()).saveAndFlush(any(Users.class));
+    }
+
+    @Test
+    void concurrentDuplicateEmailIsMappedToConflict() {
+        when(userRepository.existsByEmail(EMAIL)).thenReturn(false);
+        when(userRepository.saveAndFlush(any(Users.class)))
+                .thenThrow(new DataIntegrityViolationException(
+                        "could not execute statement; ERROR: duplicate key value violates unique constraint \"uk_users_email\""
+                ));
+
+        assertThatThrownBy(() -> service.register(request()))
+                .isInstanceOf(EmailAlreadyExistsException.class)
+                .hasMessage("Email already exists");
+
+        verify(userProfileRepository, never()).save(any(UserProfile.class));
+        verify(cartService, never()).createForUser(any(Users.class));
+    }
+
+    @Test
+    void unrelatedDataIntegrityViolationIsNotSwallowed() {
+        when(userRepository.existsByEmail(EMAIL)).thenReturn(false);
+        when(userRepository.saveAndFlush(any(Users.class)))
+                .thenThrow(new DataIntegrityViolationException(
+                        "could not execute statement; ERROR: null value in column \"phone_number\""
+                ));
+
+        assertThatThrownBy(() -> service.register(request()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        verify(userProfileRepository, never()).save(any(UserProfile.class));
+        verify(cartService, never()).createForUser(any(Users.class));
     }
 
     private static UserRegistrationRequest request() {

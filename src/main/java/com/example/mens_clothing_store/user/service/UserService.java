@@ -9,10 +9,13 @@ import com.example.mens_clothing_store.user.dto.request.UserRegistrationRequest;
 import com.example.mens_clothing_store.user.dto.response.AuthResponse;
 import com.example.mens_clothing_store.user.dto.response.TokenResponse;
 import com.example.mens_clothing_store.user.dto.response.UserResponse;
+import com.example.mens_clothing_store.user.model.UserProfile;
 import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
+import com.example.mens_clothing_store.user.repository.UserProfileRepository;
 import com.example.mens_clothing_store.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -28,6 +31,7 @@ import java.util.Locale;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final UserProfileRepository userProfileRepository;
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
@@ -50,11 +54,50 @@ public class UserService {
                 passwordEncoder.encode(request.password())
         );
 
-        Users savedUser = userRepository.save(user);
+        Users savedUser = saveNewUser(user);
+
+        UserProfile profile = new UserProfile(savedUser);
+        profile.changeFirstName(request.firstName());
+        profile.changeLastName(request.lastName());
+        userProfileRepository.save(profile);
 
         cartService.createForUser(savedUser);
 
         return buildAuthResponse(savedUser);
+    }
+
+    private Users saveNewUser(Users user) {
+        try {
+            return userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            if (isEmailUniqueViolation(ex)) {
+                throw new EmailAlreadyExistsException("Email already exists");
+            }
+            throw ex;
+        }
+    }
+
+    private static boolean isEmailUniqueViolation(Throwable throwable) {
+        Throwable current = throwable;
+
+        while (current != null) {
+            String message = current.getMessage();
+
+            if (message != null) {
+                String normalized = message.toLowerCase(Locale.ROOT);
+
+                if (normalized.contains("uk_users_email")
+                        || ((normalized.contains("duplicate")
+                        || normalized.contains("unique"))
+                        && normalized.contains("email"))) {
+                    return true;
+                }
+            }
+
+            current = current.getCause();
+        }
+
+        return false;
     }
 
     @Transactional
