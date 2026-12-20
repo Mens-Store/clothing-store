@@ -14,6 +14,8 @@ import com.example.mens_clothing_store.inventory.model.*;
 import com.example.mens_clothing_store.inventory.repository.InventoryBalanceRepository;
 import com.example.mens_clothing_store.inventory.repository.InventoryMovementRepository;
 import com.example.mens_clothing_store.inventory.repository.InventoryReservationRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
@@ -31,17 +33,20 @@ public class InventoryReservationService {
     private final InventoryReservationRepository reservationRepository;
     private final InventoryMapper inventoryMapper;
     private final InventoryMovementRepository movementRepository;
+    private final EntityManager entityManager;
 
     public InventoryReservationService(
             InventoryBalanceRepository balanceRepository,
             InventoryReservationRepository reservationRepository,
             InventoryMapper inventoryMapper,
-            InventoryMovementRepository movementRepository
+            InventoryMovementRepository movementRepository,
+            EntityManager entityManager
     ) {
         this.balanceRepository = balanceRepository;
         this.reservationRepository = reservationRepository;
         this.inventoryMapper = inventoryMapper;
         this.movementRepository = movementRepository;
+        this.entityManager = entityManager;
     }
 
     @Transactional
@@ -165,12 +170,20 @@ public class InventoryReservationService {
     }
 
     private InventoryBalance getBalanceForUpdate(Long variantId) {
-        return balanceRepository.findByVariantIdForUpdate(variantId)
+        InventoryBalance balance = balanceRepository
+                .findByVariantIdForUpdate(variantId)
                 .orElseThrow(() ->
                         new InventoryBalanceNotFoundException(
                                 "Inventory balance not found"
                         )
                 );
+
+        // A cart query may have already loaded this balance into the current
+        // persistence context. Refresh it while holding the row lock so stock
+        // decisions are made on the committed state, not on a cached snapshot.
+        entityManager.refresh(balance, LockModeType.PESSIMISTIC_WRITE);
+
+        return balance;
     }
 
     private InventoryReservation getReservationForUpdate(Long id) {
