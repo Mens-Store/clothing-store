@@ -34,7 +34,9 @@ public class GlobalExceptionHandler {
             InventoryReservationNotFoundException.class,
             CartNotFoundException.class,
             CartItemNotFoundException.class,
-            ProductVariantNotFoundException.class
+            ProductVariantNotFoundException.class,
+            OrderNotFoundException.class,
+            PaymentNotFoundException.class
     })
     public ResponseEntity<ApiErrorResponse> handleNotFound(
             RuntimeException ex,
@@ -52,7 +54,12 @@ public class GlobalExceptionHandler {
             DuplicateProductVariantException.class,
             DuplicateProductImageException.class,
             InsufficientStockException.class,
-            EmailAlreadyExistsException.class
+            EmailAlreadyExistsException.class,
+            EmptyCartException.class,
+            ProductUnavailableException.class,
+            PaymentConflictException.class,
+            PaymentVerificationException.class,
+            RefundNotAllowedException.class
     })
     public ResponseEntity<ApiErrorResponse> handleConflict(
             RuntimeException ex,
@@ -147,6 +154,22 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
                 "Required request parameter '" + ex.getParameterName() + "' is missing",
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler(PaymentGatewayException.class)
+    public ResponseEntity<ApiErrorResponse> handlePaymentGatewayFailure(
+            PaymentGatewayException ex,
+            HttpServletRequest request
+    ) {
+        log.error("Payment gateway error", ex);
+
+        return buildResponse(
+                HttpStatus.BAD_GATEWAY,
+                ex.getMessage() == null
+                        ? "Payment provider is unavailable"
+                        : ex.getMessage(),
                 request.getRequestURI()
         );
     }

@@ -1,11 +1,12 @@
 package com.example.mens_clothing_store.order.model;
 
+import com.example.mens_clothing_store.catalog.model.Product;
+import com.example.mens_clothing_store.catalog.model.ProductColor;
 import com.example.mens_clothing_store.catalog.model.ProductVariant;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.math.BigDecimal;
 
@@ -48,39 +49,42 @@ public class OrderItem {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 
-//    OrderItem(Order order, ProductVariant variant, int quantity) {
-//        if (order == null || variant == null) {
-//            throw new IllegalArgumentException("Order and variant are required");
-//        }
-//
-//        if (quantity <= 0) {
-//            throw new IllegalArgumentException("Quantity must be positive");
-//        }
-//
-//        if (!variant.isActive()) {
-//            throw new IllegalArgumentException("Variant is inactive");
-//        }
-//
-//        this.order = order;
-//        this.variant = variant;
-//
-//        // Сохраняем снимок данных на момент покупки
-//        this.productName = variant.getProduct().getName();
-//        this.sku = variant.getSku();
-//        this.colorName = variant.getColor().getName();
-//        this.sizeName = variant.getSize().getName();
-//
-//        this.unitPrice = variant.getPrice();
-//        this.quantity = quantity;
-//
-//        calculateSubtotal();
-//    }
+    OrderItem(Order order, ProductVariant variant, int quantity) {
+        if (order == null || variant == null) {
+            throw new IllegalArgumentException("Order and variant are required");
+        }
 
-    public void changeQuantity(int quantity) {
         if (quantity <= 0) {
             throw new IllegalArgumentException("Quantity must be positive");
         }
 
+        ProductColor productColor = variant.getProductColor();
+
+        if (productColor == null || productColor.getProduct() == null) {
+            throw new IllegalArgumentException("Variant product is required");
+        }
+
+        Product product = productColor.getProduct();
+
+        if (!variant.isActive()) {
+            throw new IllegalArgumentException("Variant is inactive");
+        }
+
+        if (!product.isActive()) {
+            throw new IllegalArgumentException("Product is inactive");
+        }
+
+        if (variant.getSize() == null || productColor.getColor() == null) {
+            throw new IllegalArgumentException("Variant attributes are required");
+        }
+
+        this.order = order;
+        this.variant = variant;
+        this.productName = product.getName();
+        this.sku = variant.getSku();
+        this.colorName = productColor.getColor().getName();
+        this.sizeName = variant.getSize().getName();
+        this.unitPrice = variant.getPrice();
         this.quantity = quantity;
         calculateSubtotal();
     }

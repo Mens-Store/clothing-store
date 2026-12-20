@@ -1,15 +1,12 @@
 package com.example.mens_clothing_store.order.dto;
 
-import jakarta.validation.constraints.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 public record CreateOrderRequest(
 
         @NotNull
-        @Positive
-        Long addressId,
-
-        @NotBlank
-        @Pattern(regexp = "^\\+?[0-9]{10,15}$")
-        String phone
+        @Valid
+        DeliveryDetailsRequest delivery
 
 ) {}

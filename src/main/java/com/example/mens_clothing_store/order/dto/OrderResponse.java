@@ -9,13 +9,19 @@ import java.util.List;
 public record OrderResponse(
 
         Long id,
+        String orderNumber,
         OrderStatus status,
         List<OrderItemResponse> items,
-        BigDecimal totalAmount,
+        BigDecimal itemsTotal,
         BigDecimal deliveryCost,
+        BigDecimal discount,
+        BigDecimal totalAmount,
         String customerName,
         String customerPhone,
         String deliveryAddress,
-        LocalDateTime createdAt
+        DeliveryResponse delivery,
+        LocalDateTime paymentExpiresAt,
+        LocalDateTime createdAt,
+        LocalDateTime updatedAt
 
 ) {}
