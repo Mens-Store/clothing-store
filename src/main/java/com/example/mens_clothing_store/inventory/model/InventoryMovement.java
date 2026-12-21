@@ -145,7 +145,9 @@ public class InventoryMovement {
                 );
             }
 
-            if (costPrice == null ||
+            // Unknown cost price is allowed (null) and excluded from
+            // profit analytics until a costing strategy is implemented.
+            if (costPrice != null &&
                     costPrice.compareTo(BigDecimal.ZERO) < 0) {
                 throw new IllegalArgumentException(
                         "Cost price must be non-negative"

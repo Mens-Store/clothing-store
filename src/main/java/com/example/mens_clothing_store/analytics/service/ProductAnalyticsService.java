@@ -5,6 +5,7 @@ import com.example.mens_clothing_store.analytics.dto.TopProductsPageResponse;
 import com.example.mens_clothing_store.analytics.model.FinancialAnalyticsType;
 import com.example.mens_clothing_store.analytics.model.ProductAnalyticsType;
 import com.example.mens_clothing_store.analytics.repository.ProductAnalyticsDao;
+import com.example.mens_clothing_store.catalog.service.ImageStorageService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,9 +19,14 @@ import java.util.List;
 public class ProductAnalyticsService {
 
     private final ProductAnalyticsDao analyticsDao;
+    private final ImageStorageService imageStorageService;
 
-    public ProductAnalyticsService(ProductAnalyticsDao analyticsDao) {
+    public ProductAnalyticsService(
+            ProductAnalyticsDao analyticsDao,
+            ImageStorageService imageStorageService
+    ) {
         this.analyticsDao = analyticsDao;
+        this.imageStorageService = imageStorageService;
     }
 
     @Transactional(readOnly = true)
@@ -131,6 +137,14 @@ public class ProductAnalyticsService {
                 ? new BigDecimal(row[4].toString())
                 : null;
 
+        String imageStorageKey = row[5] != null
+                ? row[5].toString()
+                : null;
+
+        String imageUrl = imageStorageKey != null
+                ? imageStorageService.getImageUrl(imageStorageKey)
+                : null;
+
         BigDecimal value = type == ProductAnalyticsType.SALES
                 ? BigDecimal.valueOf(soldQuantity)
                 : profit;
@@ -149,7 +163,7 @@ public class ProductAnalyticsService {
         return new TopProductResponse(
                 productId,
                 productName,
-                null,
+                imageUrl,
                 soldQuantity,
                 revenue,
                 profit,

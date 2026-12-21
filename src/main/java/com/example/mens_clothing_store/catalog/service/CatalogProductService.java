@@ -32,6 +32,7 @@ public class CatalogProductService {
     private final ProductVariantRepository productVariantRepository;
     private final ProductImageRepository productImageRepository;
     private final ProductMapper productMapper;
+    private final ImageStorageService imageStorageService;
 
     public Page<CatalogProductResponse> getAllProducts(
             CatalogProductFilter filter,
@@ -51,7 +52,9 @@ public class CatalogProductService {
                         row.name(),
                         row.categoryName(),
                         row.priceFrom(),
-                        row.primaryImage()
+                        row.primaryImage() == null
+                                ? null
+                                : imageStorageService.getImageUrl(row.primaryImage())
                 ));
     }
 

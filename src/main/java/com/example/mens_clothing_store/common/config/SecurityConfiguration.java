@@ -73,6 +73,9 @@ public class SecurityConfiguration {
                         ).hasAnyRole(MANAGER_ROLE, ADMIN_ROLE)
                         .requestMatchers("/api/admin/**").hasRole(ADMIN_ROLE)
                         .requestMatchers("/api/cart", "/api/cart/**").authenticated()
+                        .requestMatchers("/api/checkout", "/api/checkout/**").authenticated()
+                        .requestMatchers("/api/orders", "/api/orders/**").authenticated()
+                        .requestMatchers("/api/dev/**").permitAll()
                         .anyRequest().denyAll())
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint(authenticationEntryPoint)

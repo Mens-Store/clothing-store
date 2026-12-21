@@ -11,8 +11,10 @@ import com.example.mens_clothing_store.common.security.JwtService;
 import com.example.mens_clothing_store.common.security.JwtTestSecrets;
 import com.example.mens_clothing_store.common.security.RestAccessDeniedHandler;
 import com.example.mens_clothing_store.common.security.RestAuthenticationEntryPoint;
+import com.example.mens_clothing_store.user.model.UserProfile;
 import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
+import com.example.mens_clothing_store.user.repository.UserProfileRepository;
 import com.example.mens_clothing_store.user.repository.UserRepository;
 import com.example.mens_clothing_store.user.service.MyUserDetailsService;
 import com.example.mens_clothing_store.user.service.RefreshTokenService;
@@ -20,10 +22,12 @@ import com.example.mens_clothing_store.user.service.RefreshTokenService.Rotation
 import com.example.mens_clothing_store.user.service.UserService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
@@ -39,6 +43,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -77,6 +82,9 @@ class AuthEndpointTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private UserProfileRepository userProfileRepository;
 
     @MockitoBean
     private RefreshTokenService refreshTokenService;
@@ -145,9 +153,66 @@ class AuthEndpointTest {
     }
 
     @Test
+    void registrationCreatesProfileAndReturnsCreated() throws Exception {
+        when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
+        when(userRepository.saveAndFlush(any(Users.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(refreshTokenService.issue(any(Users.class)))
+                .thenReturn("refresh-token-value");
+
+        mockMvc.perform(registerRequest())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.user.email").value("new@example.com"))
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").value("refresh-token-value"));
+
+        ArgumentCaptor<UserProfile> profileCaptor =
+                ArgumentCaptor.forClass(UserProfile.class);
+
+        verify(userProfileRepository).save(profileCaptor.capture());
+        verify(cartService).createForUser(any(Users.class));
+
+        UserProfile profile = profileCaptor.getValue();
+        assertThat(profile.getUser().getEmail()).isEqualTo("new@example.com");
+        assertThat(profile.getFirstName()).isEqualTo("John");
+        assertThat(profile.getLastName()).isEqualTo("Doe");
+    }
+
+    @Test
+    void registrationWithExistingEmailReturnsStructuredConflict() throws Exception {
+        when(userRepository.existsByEmail("new@example.com")).thenReturn(true);
+
+        mockMvc.perform(registerRequest())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.error").value("Conflict"))
+                .andExpect(jsonPath("$.message").value("Email already exists"))
+                .andExpect(jsonPath("$.path").value("/api/auth/register"));
+
+        verifyNoInteractions(userProfileRepository, cartService);
+    }
+
+    @Test
+    void registrationRaceOnUniqueEmailReturnsStructuredConflict() throws Exception {
+        when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
+        when(userRepository.saveAndFlush(any(Users.class)))
+                .thenThrow(new DataIntegrityViolationException(
+                        "could not execute statement; ERROR: duplicate key value violates unique constraint \"uk_users_email\""
+                ));
+
+        mockMvc.perform(registerRequest())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("Email already exists"))
+                .andExpect(jsonPath("$.path").value("/api/auth/register"));
+
+        verifyNoInteractions(userProfileRepository, cartService);
+    }
+
+    @Test
     void registrationReturnsInternalServerErrorWhenCartCreationFails() throws Exception {
         when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
-        when(userRepository.save(any(Users.class)))
+        when(userRepository.saveAndFlush(any(Users.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         doThrow(new CartCreationException("Could not create cart"))
                 .when(cartService).createForUser(any(Users.class));
@@ -217,6 +282,20 @@ class AuthEndpointTest {
         Users user = Users.register(EMAIL, "+79990000000", passwordEncoder.encode(PASSWORD));
         user.changeRole(UserRole.CUSTOMER);
         return user;
+    }
+
+    private static MockHttpServletRequestBuilder registerRequest() {
+        return post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                          "email": "new@example.com",
+                          "password": "password123",
+                          "firstName": "John",
+                          "lastName": "Doe",
+                          "phone": "+79990000000"
+                        }
+                        """);
     }
 
     private static MockHttpServletRequestBuilder loginRequest(String password) {

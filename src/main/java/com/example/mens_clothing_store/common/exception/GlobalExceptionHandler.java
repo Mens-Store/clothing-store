@@ -10,8 +10,10 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
@@ -31,7 +33,10 @@ public class GlobalExceptionHandler {
             InventoryBalanceNotFoundException.class,
             InventoryReservationNotFoundException.class,
             CartNotFoundException.class,
-            CartItemNotFoundException.class
+            CartItemNotFoundException.class,
+            ProductVariantNotFoundException.class,
+            OrderNotFoundException.class,
+            PaymentNotFoundException.class
     })
     public ResponseEntity<ApiErrorResponse> handleNotFound(
             RuntimeException ex,
@@ -48,7 +53,13 @@ public class GlobalExceptionHandler {
             DuplicateSkuException.class,
             DuplicateProductVariantException.class,
             DuplicateProductImageException.class,
-            InsufficientStockException.class
+            InsufficientStockException.class,
+            EmailAlreadyExistsException.class,
+            EmptyCartException.class,
+            ProductUnavailableException.class,
+            PaymentConflictException.class,
+            PaymentVerificationException.class,
+            RefundNotAllowedException.class
     })
     public ResponseEntity<ApiErrorResponse> handleConflict(
             RuntimeException ex,
@@ -119,6 +130,46 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
                 "Malformed request body",
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "Invalid value for parameter '" + ex.getName() + "'",
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiErrorResponse> handleMissingRequestParameter(
+            MissingServletRequestParameterException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "Required request parameter '" + ex.getParameterName() + "' is missing",
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler(PaymentGatewayException.class)
+    public ResponseEntity<ApiErrorResponse> handlePaymentGatewayFailure(
+            PaymentGatewayException ex,
+            HttpServletRequest request
+    ) {
+        log.error("Payment gateway error", ex);
+
+        return buildResponse(
+                HttpStatus.BAD_GATEWAY,
+                ex.getMessage() == null
+                        ? "Payment provider is unavailable"
+                        : ex.getMessage(),
                 request.getRequestURI()
         );
     }

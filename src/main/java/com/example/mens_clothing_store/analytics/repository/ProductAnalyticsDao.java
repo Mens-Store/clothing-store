@@ -79,7 +79,18 @@ public class ProductAnalyticsDao {
                     p.name,
                     SUM(im.quantity) AS sold_quantity,
                     NULL AS revenue,
-                    NULL AS profit
+                    NULL AS profit,
+                    (
+                        SELECT pi.storage_key
+                        FROM product_images pi
+                        WHERE pi.product_id = p.id
+                        ORDER BY
+                            pi.is_primary DESC,
+                            (pi.product_color_id IS NULL) DESC,
+                            pi.sort_order ASC,
+                            pi.id ASC
+                        LIMIT 1
+                    ) AS image_storage_key
                 FROM inventory_movements im
                 JOIN product_variants pv
                     ON pv.id = im.variant_id
@@ -121,7 +132,18 @@ public class ProductAnalyticsDao {
                     SUM(im.quantity * im.sale_price) AS revenue,
                     SUM(
                         im.quantity * (im.sale_price - im.cost_price)
-                    ) AS profit
+                    ) AS profit,
+                    (
+                        SELECT pi.storage_key
+                        FROM product_images pi
+                        WHERE pi.product_id = p.id
+                        ORDER BY
+                            pi.is_primary DESC,
+                            (pi.product_color_id IS NULL) DESC,
+                            pi.sort_order ASC,
+                            pi.id ASC
+                        LIMIT 1
+                    ) AS image_storage_key
                 FROM inventory_movements im
                 JOIN product_variants pv
                     ON pv.id = im.variant_id

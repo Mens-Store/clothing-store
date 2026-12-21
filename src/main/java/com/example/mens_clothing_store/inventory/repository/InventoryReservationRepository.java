@@ -35,6 +35,11 @@ public interface InventoryReservationRepository
 
     List<InventoryReservation> findAllByOrderId(Long orderId);
 
+    List<InventoryReservation> findAllByOrderIdAndStatus(
+            Long orderId,
+            ReservationStatus status
+    );
+
     @Query("""
             SELECT r.id
             FROM InventoryReservation r

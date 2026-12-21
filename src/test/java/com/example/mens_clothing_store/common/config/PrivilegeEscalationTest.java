@@ -10,6 +10,7 @@ import com.example.mens_clothing_store.common.security.RestAuthenticationEntryPo
 import com.example.mens_clothing_store.user.controller.UserController;
 import com.example.mens_clothing_store.user.model.UserRole;
 import com.example.mens_clothing_store.user.model.Users;
+import com.example.mens_clothing_store.user.repository.UserProfileRepository;
 import com.example.mens_clothing_store.user.repository.UserRepository;
 import com.example.mens_clothing_store.user.service.MyUserDetailsService;
 import com.example.mens_clothing_store.user.service.RefreshTokenService;
@@ -68,6 +69,9 @@ class PrivilegeEscalationTest {
     private UserRepository userRepository;
 
     @MockitoBean
+    private UserProfileRepository userProfileRepository;
+
+    @MockitoBean
     private RefreshTokenService refreshTokenService;
 
     @MockitoBean
@@ -76,7 +80,7 @@ class PrivilegeEscalationTest {
     @Test
     void registrationIgnoresClientSuppliedAdminRole() throws Exception {
         when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
-        when(userRepository.save(any(Users.class)))
+        when(userRepository.saveAndFlush(any(Users.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         mockMvc.perform(post("/api/auth/register")
@@ -96,7 +100,7 @@ class PrivilegeEscalationTest {
                 .andExpect(jsonPath("$.user.role").value("CUSTOMER"));
 
         ArgumentCaptor<Users> savedUser = ArgumentCaptor.forClass(Users.class);
-        verify(userRepository).save(savedUser.capture());
+        verify(userRepository).saveAndFlush(savedUser.capture());
 
         assertThat(savedUser.getValue().getRole()).isEqualTo(UserRole.CUSTOMER);
     }

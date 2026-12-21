@@ -1,3 +1,4 @@
+
 spring:
   application:
     name: mens-clothing-store
@@ -9,3 +10,10 @@ security:
   refresh-token:
     expiration: ${REFRESH_TOKEN_EXPIRATION:P30D}
     rotation-grace-period: ${REFRESH_ROTATION_GRACE:PT5S}
+
+app:
+  payment:
+    provider: ${PAYMENT_PROVIDER:FAKE}
+    currency: ${PAYMENT_CURRENCY:RUB}
+    payment-ttl: ${PAYMENT_TTL:PT30M}
+    expiration-check-ms: ${PAYMENT_EXPIRATION_CHECK_MS:60000}

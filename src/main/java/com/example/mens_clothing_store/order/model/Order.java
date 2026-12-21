@@ -1,12 +1,12 @@
 package com.example.mens_clothing_store.order.model;
 
 import com.example.mens_clothing_store.catalog.model.ProductVariant;
+import com.example.mens_clothing_store.delivery.model.Delivery;
 import com.example.mens_clothing_store.user.model.Users;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -20,7 +20,15 @@ import java.util.List;
                 @UniqueConstraint(
                         name = "uk_orders_order_number",
                         columnNames = "order_number"
+                ),
+                @UniqueConstraint(
+                        name = "uk_orders_user_checkout_key",
+                        columnNames = {"user_id", "checkout_key"}
                 )
+        },
+        indexes = {
+                @Index(name = "idx_orders_user_id", columnList = "user_id"),
+                @Index(name = "idx_orders_status_payment_expires_at", columnList = "status,payment_expires_at")
         }
 )
 @Getter
@@ -61,6 +69,20 @@ public class Order {
     )
     private List<OrderItem> items = new ArrayList<>();
 
+    @OneToOne(
+            mappedBy = "order",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true,
+            fetch = FetchType.LAZY
+    )
+    private Delivery delivery;
+
+    @Column(name = "payment_expires_at", nullable = false)
+    private LocalDateTime paymentExpiresAt;
+
+    @Column(name = "checkout_key", length = 100)
+    private String checkoutKey;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -70,7 +92,12 @@ public class Order {
     @Version
     private Long version;
 
-    public Order(Users user, String orderNumber) {
+    public Order(
+            Users user,
+            String orderNumber,
+            LocalDateTime paymentExpiresAt,
+            String checkoutKey
+    ) {
         if (user == null) {
             throw new IllegalArgumentException("User cannot be null");
         }
@@ -79,20 +106,58 @@ public class Order {
             throw new IllegalArgumentException("Order number cannot be blank");
         }
 
+        if (paymentExpiresAt == null || !paymentExpiresAt.isAfter(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Payment expiration must be in the future");
+        }
+
         this.user = user;
         this.orderNumber = orderNumber.trim();
+        this.paymentExpiresAt = paymentExpiresAt;
+        this.checkoutKey = normalizeCheckoutKey(checkoutKey);
     }
 
-//    public void addItem(ProductVariant variant, int quantity) {
-//        if (status != OrderStatus.PENDING_PAYMENT) {
-//            throw new IllegalStateException("Cannot modify a non-pending order");
-//        }
-//
-//        OrderItem item = new OrderItem(this, variant, quantity);
-//        items.add(item);
-//
-//        recalculateTotals();
-//    }
+    public Order(Users user, String orderNumber, LocalDateTime paymentExpiresAt) {
+        this(user, orderNumber, paymentExpiresAt, null);
+    }
+
+    public OrderItem addItem(ProductVariant variant, int quantity) {
+        if (status != OrderStatus.PENDING_PAYMENT) {
+            throw new IllegalStateException("Cannot modify a non-pending order");
+        }
+
+        if (variant == null) {
+            throw new IllegalArgumentException("Variant cannot be null");
+        }
+
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be positive");
+        }
+
+        boolean duplicate = items.stream()
+                .anyMatch(item -> item.getVariant().getId() != null
+                        && item.getVariant().getId().equals(variant.getId()));
+
+        if (duplicate) {
+            throw new IllegalArgumentException("Variant is already present in the order");
+        }
+
+        OrderItem item = new OrderItem(this, variant, quantity);
+        items.add(item);
+        recalculateTotals();
+        return item;
+    }
+
+    public void attachDelivery(Delivery delivery) {
+        if (delivery == null) {
+            throw new IllegalArgumentException("Delivery cannot be null");
+        }
+
+        if (delivery.getOrder() != this) {
+            throw new IllegalArgumentException("Delivery belongs to another order");
+        }
+
+        this.delivery = delivery;
+    }
 
     public void setDeliveryCost(BigDecimal deliveryCost) {
         validateNonNegative(deliveryCost, "Delivery cost");
@@ -108,21 +173,13 @@ public class Order {
         recalculateTotals();
     }
 
-    public void confirm() {
+    public void markAsPaid() {
         if (status != OrderStatus.PENDING_PAYMENT) {
-            throw new IllegalStateException("Order cannot be confirmed");
+            throw new IllegalStateException("Order is not awaiting payment");
         }
 
         if (items.isEmpty()) {
             throw new IllegalStateException("Order must contain items");
-        }
-
-        status = OrderStatus.PENDING_PAYMENT;
-    }
-
-    public void markAsPaid() {
-        if (status != OrderStatus.PENDING_PAYMENT) {
-            throw new IllegalStateException("Order is not awaiting payment");
         }
 
         status = OrderStatus.PAID;
@@ -153,11 +210,10 @@ public class Order {
     }
 
     public void cancel() {
-        if (status == OrderStatus.SHIPPED
-                || status == OrderStatus.DELIVERED
-                || status == OrderStatus.CANCELLED
-                || status == OrderStatus.REFUNDED) {
-            throw new IllegalStateException("Order cannot be cancelled");
+        if (status != OrderStatus.PENDING_PAYMENT) {
+            throw new IllegalStateException(
+                    "Only an unpaid order can be cancelled"
+            );
         }
 
         status = OrderStatus.CANCELLED;
@@ -171,6 +227,16 @@ public class Order {
         }
 
         status = OrderStatus.REFUNDED;
+    }
+
+    public boolean isPaymentExpired(LocalDateTime now) {
+        return status == OrderStatus.PENDING_PAYMENT
+                && paymentExpiresAt != null
+                && !paymentExpiresAt.isAfter(now);
+    }
+
+    public boolean isAwaitingPayment() {
+        return status == OrderStatus.PENDING_PAYMENT;
     }
 
     private void recalculateTotals() {
@@ -191,6 +257,20 @@ public class Order {
         if (value == null || value.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException(field + " cannot be negative");
         }
+    }
+
+    private String normalizeCheckoutKey(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+
+        String normalized = value.trim();
+
+        if (normalized.length() > 100) {
+            throw new IllegalArgumentException("Checkout key is too long");
+        }
+
+        return normalized;
     }
 
     @PrePersist
