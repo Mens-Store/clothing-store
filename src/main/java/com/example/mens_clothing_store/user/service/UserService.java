@@ -103,11 +103,9 @@ public class UserService {
     @Transactional
     public AuthResponse login(UserLoginRequest request) {
 
-        String email = request.email().trim().toLowerCase(Locale.ROOT);
-
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
-                        email,
+                        request.email(),
                         request.password()
                 )
         );
