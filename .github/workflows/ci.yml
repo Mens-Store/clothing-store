@@ -36,5 +36,8 @@ jobs:
       - name: Make Maven Wrapper executable
         run: chmod +x mvnw
 
+      - name: Verify Docker for Testcontainers
+        run: docker info
+
       - name: Build and run tests
         run: ./mvnw --batch-mode --no-transfer-progress verify
