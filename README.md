@@ -20,21 +20,32 @@ Implemented / Planned / Not Implemented — в документации.
 | Spring Boot | 4.1.2 |
 | Spring MVC, Spring Data JPA / Hibernate, Spring Security | starter-зависимости |
 | PostgreSQL | основная БД |
+| Redis + Spring Cache | кэширование публичного каталога (Lettuce, JSON) |
 | JJWT | 0.12.6 |
 | Lombok | optional |
 | Maven Wrapper | `mvnw` / `mvnw.cmd` |
-| Тесты | JUnit 5, Mockito, AssertJ, MockMvc |
+| Тесты | JUnit 5, Mockito, AssertJ, MockMvc, Testcontainers |
+| Docker Compose | PostgreSQL + Redis для локальной разработки |
 
-Не подключены: Redis, Flyway (зависимости закомментированы), Testcontainers,
-springdoc/OpenAPI, Docker Compose, message broker, платёжные/доставочные
-интеграции.
+Не подключены: Flyway (зависимости закомментированы), springdoc/OpenAPI,
+message broker, платёжные/доставочные интеграции.
 
 ## Быстрый старт
 
-1. Подготовьте PostgreSQL и переменные окружения (`DEV_DB_*`, `JWT_SECRET`).
+1. Запустите PostgreSQL и Redis локально:
+
+   ```powershell
+   Copy-Item .env.example .env   # замените пароли/секреты в .env
+   docker compose up -d --wait
+   ```
+
+   Если порт PostgreSQL `5432` занят, укажите свободный `DEV_DB_PORT` в `.env`
+   и для приложения. Redis опубликован только на `127.0.0.1`.
+
+2. Подготовьте переменные окружения (`DEV_DB_*`, `REDIS_*`, `JWT_SECRET`,
+   `SPRING_PROFILES_ACTIVE=dev`) в shell/IDE. `docker compose` читает `.env`
+   для подстановки, но Spring Boot `.env` автоматически не загружает.
    Секреты не храните в репозитории.
-2. Для профиля `dev` создайте локальный `src/main/resources/application-dev.yml`
-   (файл в `.gitignore`) или задайте переменные окружения.
 3. Запустите приложение:
 
 ```powershell
@@ -42,20 +53,28 @@ springdoc/OpenAPI, Docker Compose, message broker, платёжные/доста
 ```
 
 Приложение слушает порт `8080`. Каталог загрузок по умолчанию — `./uploads`
-(в `dev`).
+(в `dev`). Подробнее о кэше, TTL и инвалидации — в
+[redis-caching.md](docs/redis-caching.md).
 
 ### Тесты
 
 ```powershell
-# Офлайн-прогон без contextLoads (не требует PostgreSQL): 130 тестов, 13 классов
-.\mvnw.cmd -o test "-Dtest=!MensClothingStoreApplicationTests"
+# Полный прогон: unit + integration (Testcontainers PostgreSQL/Redis), нужен Docker
+.\mvnw.cmd verify
 
-# Полный прогон (contextLoads требует PostgreSQL и JWT_SECRET)
-.\mvnw.cmd test
+# Только Redis-интеграция
+.\mvnw.cmd test "-Dtest=CatalogRedisCacheIntegrationTest"
+
+# Только unit-тесты Redis-компонентов
+.\mvnw.cmd test "-Dtest=CatalogCacheKeyTest,CatalogCacheReaderTest,CatalogCacheInvalidatorTest,CatalogCacheEventListenerTest,LoggingCacheErrorHandlerTest"
 ```
 
+Тестовый профиль `test` сам поднимает PostgreSQL и Redis через Testcontainers
+(`TestContainersConfiguration`) и не использует production-сервисы.
+
 Подробности о тестах, CI и окружении — в
-[TESTING.md](docs/TESTING.md) и
+[TESTING.md](docs/TESTING.md),
+[redis-caching.md](docs/redis-caching.md) и
 [DEPLOYMENT_AND_CONFIGURATION.md](docs/DEPLOYMENT_AND_CONFIGURATION.md).
 
 ## Текущее состояние (кратко)
@@ -68,9 +87,10 @@ springdoc/OpenAPI, Docker Compose, message broker, платёжные/доста
 | Админ-каталог: товары, варианты, изображения, словари (создание) | Implemented |
 | Склад: остатки, движения, резервы, scheduler | Partially Implemented (есть критические дефекты) |
 | Аналитика | Partially Implemented (зависит от продаж) |
-| Заказы / checkout | Partially Implemented (entity/DTO, API нет) |
+| Заказы / checkout | Implemented (API, платежи, возвраты) |
 | Платежи / доставка / возвраты | Partially Implemented (модели/enum, API нет) |
-| Redis, Flyway-миграции, OpenAPI, Docker Compose | Not Implemented |
+| Redis-кэширование каталога, Docker Compose | Implemented |
+| Flyway-миграции, OpenAPI | Not Implemented |
 
 Известные критические дефекты и пробелы зафиксированы в
 [BACKEND_READINESS_REPORT.md](docs/BACKEND_READINESS_REPORT.md) и
@@ -91,7 +111,8 @@ springdoc/OpenAPI, Docker Compose, message broker, платёжные/доста
 | [INVENTORY_AND_ORDER_LIFECYCLE.md](docs/INVENTORY_AND_ORDER_LIFECYCLE.md) | Инварианты остатков, резервы, lifecycle заказа |
 | [PAYMENT_AND_REFUNDS.md](docs/PAYMENT_AND_REFUNDS.md) | Модель платежей/возвратов и планируемый поток |
 | [DEPLOYMENT_AND_CONFIGURATION.md](docs/DEPLOYMENT_AND_CONFIGURATION.md) | Профили, env, Docker, CI, production-чек-лист |
-| [TESTING.md](docs/TESTING.md) | Состав тестов, пробелы, рекомендации |
+| [TESTING.md](docs/TESTING.md) | Состав тестов, Testcontainers, пробелы, рекомендации |
+| [redis-caching.md](docs/redis-caching.md) | Redis-инфраструктура, ключи, TTL, инвалидация, тесты |
 | [ROADMAP.md](docs/ROADMAP.md) | 4 этапа развития, кандидаты в сервисы, анализ Redis |
 
 ### Существующие документы
@@ -110,8 +131,8 @@ springdoc/OpenAPI, Docker Compose, message broker, платёжные/доста
 src/main/java/com/example/mens_clothing_store/
 ├── analytics/     # топ товаров и финансовая аналитика
 ├── cart/          # корзина
-├── catalog/       # товары, цвета, варианты, изображения, категории/размеры
-├── common/        # config, security, exception, response, validation
+├── catalog/       # товары, цвета, варианты, изображения, категории/размеры, cache
+├── common/        # config, cache, security, exception, response, validation
 ├── delivery/      # модель/enum (API отсутствует)
 ├── inventory/     # остатки, движения, резервы, scheduler
 ├── loyalty/       # пустой каталог (Not Implemented)
