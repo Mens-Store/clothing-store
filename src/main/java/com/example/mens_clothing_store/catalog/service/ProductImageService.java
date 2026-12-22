@@ -1,11 +1,13 @@
 package com.example.mens_clothing_store.catalog.service;
 
+import com.example.mens_clothing_store.catalog.cache.CatalogChangedEvent;
 import com.example.mens_clothing_store.catalog.dto.response.ProductImageResponse;
 import com.example.mens_clothing_store.catalog.model.ProductColor;
 import com.example.mens_clothing_store.catalog.model.ProductImage;
 import com.example.mens_clothing_store.catalog.repository.ProductImageRepository;
 import com.example.mens_clothing_store.catalog.model.Product;
 import com.example.mens_clothing_store.common.exception.ProductImageLimitExceededException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import org.springframework.transaction.annotation.Transactional;
@@ -23,13 +25,16 @@ public class ProductImageService {
 
     private final ImageStorageService imageStorageService;
     private final ProductImageRepository productImageRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ProductImageService(
             ImageStorageService imageStorageService,
-            ProductImageRepository productImageRepository
+            ProductImageRepository productImageRepository,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.imageStorageService = imageStorageService;
         this.productImageRepository = productImageRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -84,6 +89,7 @@ public class ProductImageService {
             productImage.setPrimary(i == 0);
         }
 
+        eventPublisher.publishEvent(new CatalogChangedEvent());
     }
 
     @Transactional(readOnly = true)

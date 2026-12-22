@@ -5,5 +5,8 @@ spring:
     show-sql: false
 
 app:
+  cache:
+    categories-ttl: PT30M
+    catalog-ttl: PT10M
   storage:
     upload-dir: ./target/test-uploads

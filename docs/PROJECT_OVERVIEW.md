@@ -15,8 +15,9 @@ classic / smart casual / understated premium. Проект одновремен�
 
 Текущая стадия — **MVP**. Backend реализован как **модульный монолит** на
 Spring Boot: бизнес-логика сгруппирована по предметным модулям, а не по
-техническим слоям. Микросервисы, Redis, message broker и внешние интеграции
-оплаты/доставки в рабочем коде отсутствуют.
+техническим слоям. Микросервисы, message broker и внешние интеграции
+оплаты/доставки в рабочем коде отсутствуют. Redis используется только как
+вспомогательный кэш публичного каталога (см. [redis-caching.md](redis-caching.md)).
 
 ## 2. Бизнес-контекст
 
@@ -45,6 +46,7 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 | Spring Boot | 4.1.2 | `pom.xml` parent |
 | Spring MVC | starter `spring-boot-starter-webmvc` | `pom.xml` |
 | Spring Data JPA / Hibernate | starter `spring-boot-starter-data-jpa` | `pom.xml` |
+| Spring Cache + Redis | starters `spring-boot-starter-cache`, `spring-boot-starter-data-redis` | `pom.xml`, `common/cache` |
 | Spring Security | starter `spring-boot-starter-security` | `pom.xml` |
 | Bean Validation | starter `spring-boot-starter-validation` | `pom.xml` |
 | PostgreSQL | runtime driver `org.postgresql:postgresql` | `pom.xml` |
@@ -52,7 +54,8 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 | Lombok | optional | `pom.xml` |
 | Maven Wrapper | `mvnw` / `mvnw.cmd` | корень репозитория |
 | JUnit 5 / Mockito / AssertJ / MockMvc | test starters | `pom.xml`, `src/test` |
-| Docker | multi-stage `Dockerfile` | `Dockerfile` |
+| Testcontainers | PostgreSQL + Redis (`testcontainers-postgresql`, `testcontainers-redis`) | `pom.xml`, `TestContainersConfiguration` |
+| Docker | multi-stage `Dockerfile`, `docker-compose.yml` (PostgreSQL + Redis) | корень репозитория |
 | GitHub Actions | Backend CI | `.github/workflows/ci.yml` |
 
 ### Чего в проекте нет (важно не приписывать)
@@ -60,10 +63,10 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 | Технология | Фактический статус |
 |---|---|
 | Flyway | зависимости **закомментированы** в `pom.xml`; `spring.flyway.enabled=true` есть только в `application-prod.yml`, но без зависимости Flyway не запускается |
-| Redis | отсутствует в `pom.xml` и коде |
-| Testcontainers | отсутствует |
+| Redis | подключён для кэширования публичного каталога и категорий |
+| Testcontainers | подключён для интеграционных тестов PostgreSQL + Redis |
 | springdoc / OpenAPI / Swagger UI | отсутствует |
-| Docker Compose | файла нет |
+| Docker Compose | `docker-compose.yml` с PostgreSQL и Redis |
 | Message broker (Kafka/RabbitMQ) | отсутствует |
 | Внешние платёжные/доставочные SDK | отсутствуют |
 | MapStruct | отсутствует; маппинг ручной |
@@ -90,10 +93,8 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 
 - **12 REST-контроллеров**.
 - **35 HTTP mappings** (подробная таблица — в [API_DOCUMENTATION.md](API_DOCUMENTATION.md)).
-- **130 автоматических тестов** в 13 классах проходят командой
-  `.\mvnw.cmd -o test "-Dtest=!MensClothingStoreApplicationTests"`.
-- Тест `contextLoads` требует PostgreSQL и переменные окружения, поэтому
-  исключается из офлайн-прогона.
+- **319 автоматических тестов** в 42 классах проходят командой
+  `.\mvnw.cmd verify` (включая Testcontainers PostgreSQL/Redis).
 
 ## 5. Карта документации
 
@@ -108,8 +109,9 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 | [INVENTORY_AND_ORDER_LIFECYCLE.md](INVENTORY_AND_ORDER_LIFECYCLE.md) | Остатки, резервы, жизненный цикл заказа |
 | [PAYMENT_AND_REFUNDS.md](PAYMENT_AND_REFUNDS.md) | Модель платежей и возвратов, план интеграции |
 | [DEPLOYMENT_AND_CONFIGURATION.md](DEPLOYMENT_AND_CONFIGURATION.md) | Профили, env-переменные, Docker, CI, чек-лист |
-| [TESTING.md](TESTING.md) | Тестовый стек, покрытие, пробелы, команды |
-| [ROADMAP.md](ROADMAP.md) | 4 этапа развития, кандидаты на сервисы, Redis-кэширование |
+| [TESTING.md](TESTING.md) | Тестовый стек, Testcontainers, покрытие, команды |
+| [redis-caching.md](redis-caching.md) | Redis-кэш, ключи, TTL, инвалидация, тесты |
+| [ROADMAP.md](ROADMAP.md) | Этапы развития, кандидаты на сервисы, Redis |
 | [API_CONTRACT.md](API_CONTRACT.md) | Детальный контракт API (существующий документ) |
 | [AUTHENTICATION_GUIDE.md](AUTHENTICATION_GUIDE.md) | Подробный гайд по auth (существующий документ) |
 | [FRONTEND_INTEGRATION_GUIDE.md](FRONTEND_INTEGRATION_GUIDE.md) | Гайд для frontend (существующий документ) |
@@ -133,16 +135,19 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 Краткая версия; полная — в [DEPLOYMENT_AND_CONFIGURATION.md](DEPLOYMENT_AND_CONFIGURATION.md)
 и корневом [README.md](../README.md).
 
-```bash
-# 1. Задать переменные окружения (имена, без значений)
-#    DEV_DB_HOST, DEV_DB_PORT, DEV_DB_NAME, DEV_DB_USERNAME, DEV_DB_PASSWORD,
+```powershell
+# 1. Запустить PostgreSQL и Redis
+docker compose up -d --wait
+
+# 2. Задать переменные окружения (имена, без значений)
+#    DEV_DB_*, REDIS_*, SPRING_PROFILES_ACTIVE=dev,
 #    JWT_SECRET (Base64, >= 256 bit)
 
-# 2. Запустить приложение (профиль dev активен по умолчанию)
+# 3. Запустить приложение
 .\mvnw.cmd spring-boot:run
 
-# 3. Прогнать тесты (без contextLoads)
-.\mvnw.cmd -o test "-Dtest=!MensClothingStoreApplicationTests"
+# 4. Прогнать все тесты (Testcontainers PostgreSQL + Redis, нужен Docker)
+.\mvnw.cmd verify
 ```
 
 ## 8. Важное ограничение документации

@@ -10,7 +10,9 @@
 |---|---|
 | JDK | 21 |
 | Maven | через Maven Wrapper (`mvnw` / `mvnw.cmd`) |
-| PostgreSQL | доступная БД; схема создаётся в dev через Hibernate |
+| PostgreSQL | доступная БД; локально поднимается через `docker-compose.yml` |
+| Redis | доступный Redis 7+; локально поднимается через `docker-compose.yml` |
+| Docker | нужен для `docker compose` и Testcontainers-интеграции |
 | ОС | любая с JDK 21 (в репозитории есть `mvnw` и `mvnw.cmd`) |
 | Сеть | порт приложения по умолчанию 8080 |
 
@@ -18,29 +20,48 @@
 
 | Файл | Отслеживается Git | Назначение |
 |---|---|---|
-| `src/main/resources/application.yml` | да | Общие настройки: активный профиль `dev`, JWT, refresh |
-| `src/main/resources/application-dev.yml` | **нет** (в `.gitignore`) | Локальная БД, `ddl-auto: update`, upload-dir, multipart |
-| `src/main/resources/application-prod.yml` | да | Prod-БД, `ddl-auto: validate`, `spring.flyway.enabled=true` |
-| `.github/workflows/ci.yml` | да | CI: сборка и тесты |
+| `src/main/resources/application.yml` | да | Общие настройки: JWT, refresh, Redis, TTL кэша |
+| `src/main/resources/application-dev.yml` | да | Локальная БД (`DEV_DB_*`), `ddl-auto: update`, upload-dir, multipart |
+| `src/main/resources/application-prod.yml` | да | Prod-БД (`DB_*`), `ddl-auto: validate`, `spring.flyway.enabled=true` |
+| `src/test/resources/application-test.yml` | да | Test-профиль: TTL кэша, upload-dir |
+| `docker-compose.yml` | да | PostgreSQL + Redis для локальной разработки |
+| `.env.example` | да | Образец локальных env-переменных (без секретов) |
+| `.github/workflows/ci.yml` | да | CI: сборка и все тесты (Testcontainers) |
 | `Dockerfile` | да | Multi-stage образ |
 
 ### 2.1 `application.yml`
 
 ```yaml
 spring:
-  profiles:
-    active: dev
+  cache:
+    type: redis
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
 
 security:
   jwt:
-    secret: ${JWT_SECRET:}
+    secret: ${JWT_SECRET:dGVzdC1zZWNyZXQta2V5LWZvci1qd3QtdGVzdHMtMzItYnl0ZXM=}
     expiration: ${JWT_EXPIRATION:PT15M}
   refresh-token:
     expiration: ${REFRESH_TOKEN_EXPIRATION:P30D}
     rotation-grace-period: ${REFRESH_ROTATION_GRACE:PT5S}
+
+app:
+  cache:
+    categories-ttl: ${CACHE_CATEGORIES_TTL:PT1H}
+    catalog-ttl: ${CACHE_CATALOG_TTL:PT5M}
 ```
 
-### 2.2 `application-dev.yml` (не в Git)
+Активный профиль не зафиксирован в `application.yml`: для локального запуска
+задайте `SPRING_PROFILES_ACTIVE=dev`, для production — `prod`.
+
+### 2.2 `application-dev.yml`
 
 ```yaml
 app:
@@ -68,8 +89,8 @@ spring:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
 ```
 
-> Файл игнорируется `.gitignore` (`*application-dev.yml`). В свежем клоне его
-> нужно создать вручную или задать свойства через переменные окружения.
+> Файл хранится в репозитории; значения подключения берутся из `DEV_DB_*`.
+> Секреты задавайте через окружение или локальный `.env` (он в `.gitignore`).
 
 ### 2.3 `application-prod.yml`
 
@@ -122,6 +143,14 @@ spring:
 | `DB_NAME` | prod | Имя БД | да (prod) | — |
 | `DB_USERNAME` | prod | Пользователь БД | да (prod) | — |
 | `DB_PASSWORD` | prod | Пароль БД | да (prod) | — |
+| `REDIS_HOST` | все | Хост Redis | нет | `localhost` |
+| `REDIS_PORT` | все | Порт Redis | нет | `6379` |
+| `REDIS_DATABASE` | все | Номер БД Redis | нет | `0` |
+| `REDIS_PASSWORD` | все | Пароль Redis | нет | пусто |
+| `REDIS_TIMEOUT` | все | Таймаут команд Redis | нет | `2s` |
+| `REDIS_CONNECT_TIMEOUT` | все | Таймаут подключения к Redis | нет | `2s` |
+| `CACHE_CATEGORIES_TTL` | все | TTL кэша категорий | нет | `PT1H` |
+| `CACHE_CATALOG_TTL` | все | TTL кэша каталога | нет | `PT5M` |
 | `APP_STORAGE_UPLOAD_DIR` | prod (и любой не-dev) | Каталог загрузок | да (из-за отсутствия дефолта) | — (в dev `./uploads`) |
 
 > Никакие значения секретов в документацию не включены. Для локального запуска
@@ -146,32 +175,50 @@ spring:
 
 ## 5. Локальный запуск
 
-1. Создайте PostgreSQL-базу.
-2. Создайте `src/main/resources/application-dev.yml` (по образцу §2.2) или
-   задайте переменные окружения `DEV_DB_*`.
-3. Задайте `JWT_SECRET` — Base64-строка, декодирующаяся в ≥ 32 байта.
-   Пример генерации (в PowerShell, без вывода значения в документацию):
+1. Запустите PostgreSQL и Redis через Docker Compose:
+   ```powershell
+   Copy-Item .env.example .env   # замените пароли и JWT_SECRET
+   docker compose up -d --wait
+   docker compose ps
+   ```
+   Если порт `5432` уже занят локальной БД, задайте свободный `DEV_DB_PORT`
+   (например, `5433`) в `.env` и для приложения.
+2. Задайте переменные окружения `DEV_DB_*`, `REDIS_*`, `JWT_SECRET` и
+   `SPRING_PROFILES_ACTIVE=dev` в shell/IDE. Docker Compose читает локальный
+   `.env` (он в `.gitignore`), но Spring Boot не загружает `.env` автоматически,
+   поэтому передайте те же значения приложению через окружение.
+   `JWT_SECRET` — Base64-строка, декодирующаяся в ≥ 32 байта. Пример
+   генерации (в PowerShell, без вывода значения в документацию):
    ```powershell
    [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Max 256 }))
    ```
-4. Запуск:
+3. Запуск:
    ```powershell
    .\mvnw.cmd spring-boot:run
    ```
-5. Приложение слушает порт `8080` (Spring Boot default).
-6. Каталог загрузок `./uploads` создаётся автоматически при старте
+4. Приложение слушает порт `8080` (Spring Boot default).
+5. Каталог загрузок `./uploads` создаётся автоматически при старте
    `ImageStorageService`.
+6. Остановка инфраструктуры: `docker compose down` (данные в named volumes
+   сохраняются; `-v` удаляет их).
+
+Подробнее о Redis-кэше, ключах, TTL и инвалидации —
+в [redis-caching.md](redis-caching.md).
 
 ### Запуск тестов
 
 ```powershell
-# Офлайн, без contextLoads (не требует PostgreSQL)
-.\mvnw.cmd -o test "-Dtest=!MensClothingStoreApplicationTests"
+# Полный прогон: unit + integration с Testcontainers PostgreSQL/Redis (нужен Docker)
+.\mvnw.cmd verify
+
+# Только Redis-интеграция
+.\mvnw.cmd test "-Dtest=CatalogRedisCacheIntegrationTest"
 ```
 
-`contextLoads` (`MensClothingStoreApplicationTests`) — полноценный
-`@SpringBootTest`, требующий PostgreSQL и `JWT_SECRET`. В CI он запускается
-в составе `verify` (см. §7).
+Тестовый профиль `test` (`src/test/resources/application-test.yml`) и
+`TestContainersConfiguration` автоматически поднимают PostgreSQL и Redis в
+контейнерах; production-сервисы не используются. `contextLoads` также проходит
+через Testcontainers.
 
 ## 6. Docker
 
@@ -201,14 +248,26 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 | DF3 | Нет `HEALTHCHECK` |
 | DF4 | `SPRING_PROFILES_ACTIVE` не задан → по умолчанию `dev` |
 | DF5 | Нет тома для `/app/uploads` (изображения теряются при пересоздании контейнера) |
-| DF6 | Нет `.dockerignore` (в `target/` может попасть лишнее) |
+| DF6 | `.dockerignore` есть, но не исключает `target/` |
 | DF7 | `ddl-auto: update` в dev-профиле внутри контейнера небезопасен для production |
-| DF8 | Нет `docker-compose.yml` — PostgreSQL и приложение не поднимаются одной командой |
+| DF8 | `docker-compose.yml` поднимает только PostgreSQL и Redis; приложение запускается на хосте |
 
-Рекомендуемые доработки: задать `ENV SPRING_PROFILES_ACTIVE=prod`,
+Рекомендуемые доработки образа: задать `ENV SPRING_PROFILES_ACTIVE=prod`,
 `ENV APP_STORAGE_UPLOAD_DIR=/app/uploads`, создать non-root пользователя,
-добавить volume, healthcheck, `.dockerignore` и `docker-compose.yml` для
-локальной разработки.
+добавить volume и healthcheck.
+
+### 6.1 `docker-compose.yml`
+
+- `postgres` (`postgres:17-alpine`) и `redis` (`redis:7-alpine`) в одной сети
+  `backend`;
+- named volumes `postgres_data` и `redis_data`; `docker compose down` без `-v`
+  данные не удаляет;
+- healthchecks для обоих сервисов;
+- порты опубликованы только на `127.0.0.1`;
+- используются существующие имена переменных `DEV_DB_*`, `REDIS_*` (см.
+  `.env.example`);
+- Redis поддерживает необязательный `REDIS_PASSWORD` и запускается с AOF;
+- приложение в compose не входит — запускается локально на хосте.
 
 ## 7. CI
 
@@ -221,27 +280,24 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
   1. `actions/checkout@v6`;
   2. `actions/setup-java@v6` (Temurin 21, cache maven);
   3. `chmod +x mvnw`;
-  4. `./mvnw --batch-mode --no-transfer-progress verify`.
+  4. проверка доступности Docker (`docker info`) для Testcontainers;
+  5. `./mvnw --batch-mode --no-transfer-progress verify`.
 
-### Подтверждённый разрыв CI
-
-- CI запускает `verify`, который включает `MensClothingStoreApplicationTests.contextLoads`.
-- `contextLoads` — `@SpringBootTest`, требующий PostgreSQL и `JWT_SECRET`.
-- В `ci.yml` **нет** сервиса PostgreSQL и **нет** переменных окружения.
-- `application-dev.yml` не в Git (`.gitignore`), поэтому в CI активный профиль
-  `dev` не имеет настроек datasource.
-- Следовательно, без дополнительной настройки CI-шаг, скорее всего, падает на
-  `contextLoads`, а не на остальных 130 тестах.
-
-Рекомендации:
-- добавить в CI сервис `postgres` и `env` (`JWT_SECRET`, `DEV_DB_*`), либо
-- вынести `contextLoads` в отдельный профиль/тег и исключать его в unit-CI, либо
-  использовать Testcontainers (сейчас их нет).
+`verify` запускает все unit- и интеграционные тесты, включая
+`MensClothingStoreApplicationTests.contextLoads` и
+`CatalogRedisCacheIntegrationTest`. Оба теста используют Testcontainers
+(PostgreSQL и Redis) через `@ServiceConnection`, поэтому CI не требует
+внешних сервисов или production-секретов. На `ubuntu-latest` Docker доступен
+по умолчанию; тесты не отключаются.
 
 ## 8. Production-чек-лист
 
 - [ ] `SPRING_PROFILES_ACTIVE=prod`
 - [ ] Заданы `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`
+- [ ] Заданы `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` (если Redis с auth),
+      при необходимости `REDIS_DATABASE`, `CACHE_*_TTL`
+- [ ] Redis изолирован в сети, не опубликован в интернет, настроен мониторинг
+      памяти/доступности
 - [ ] Задан `JWT_SECRET` (Base64, ≥ 256 бит), не хранится в репозитории
 - [ ] Задан `APP_STORAGE_UPLOAD_DIR` и примонтирован постоянный volume
 - [ ] Схема БД создана/мигрирована вручную или после включения Flyway
@@ -259,13 +315,10 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 | Код | Проблема | Влияние |
 |---|---|---|
-| DEP1 | `application-dev.yml` в `.gitignore` | Свежий клон/CI не имеет dev-конфигурации |
-| DEP2 | CI `verify` требует БД и env, но не предоставляет их | Красный CI на `contextLoads` |
 | DEP3 | Flyway включён в prod-конфиге, но зависимости нет | Схема не мигрируется |
 | DEP4 | Нет миграций для большинства таблиц | Prod `validate` не пройдёт на пустой БД |
 | DEP5 | `APP_STORAGE_UPLOAD_DIR` не задан в prod-профиле | Контекст не стартует без env |
 | DEP6 | Dockerfile не задаёт prod-профиль | Контейнер работает как dev |
-| DEP7 | Нет Docker Compose | Сложнее локальный старт |
 | DEP8 | Нет health-check | Нет автоматического контроля живости |
 | DEP9 | CORS захардкожен | Production-домен заблокирован |
 | DEP10 | Изображения на локальной ФС | Нет масштабирования/персистентности без volume |
@@ -277,8 +330,9 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 | Профили dev/prod | Implemented |
 | Переменные окружения | Implemented |
 | Multi-stage Dockerfile | Implemented (с пробелами) |
-| GitHub Actions CI | Partially Implemented (без БД/env) |
-| Docker Compose | Not Implemented |
+| GitHub Actions CI | Implemented (Testcontainers PostgreSQL/Redis) |
+| Docker Compose (PostgreSQL + Redis) | Implemented |
+| Redis-кэширование каталога | Implemented |
 | Flyway-миграции | Not Implemented (зависимости закомментированы) |
 | Health-check / Actuator | Not Implemented |
 | Конфигурируемый CORS | Not Implemented |
@@ -289,3 +343,4 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 - [SECURITY.md](SECURITY.md) — JWT, CORS, безопасность.
 - [DATABASE.md](DATABASE.md) — миграции и схема.
 - [TESTING.md](TESTING.md) — тесты и CI.
+- [redis-caching.md](redis-caching.md) — Redis-кэш, ключи, TTL, инвалидация.

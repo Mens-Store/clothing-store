@@ -1,24 +1,31 @@
 package com.example.mens_clothing_store.catalog.service;
 
-import com.example.mens_clothing_store.catalog.dto.response.*;
+import com.example.mens_clothing_store.catalog.cache.CatalogCacheKey;
+import com.example.mens_clothing_store.catalog.cache.CatalogCacheReader;
+import com.example.mens_clothing_store.catalog.cache.CatalogPage;
+import com.example.mens_clothing_store.catalog.dto.response.CatalogProductFilter;
+import com.example.mens_clothing_store.catalog.dto.response.CatalogProductResponse;
+import com.example.mens_clothing_store.catalog.dto.response.ProductColorResponse;
+import com.example.mens_clothing_store.catalog.dto.response.ProductDetailsResponse;
+import com.example.mens_clothing_store.catalog.dto.response.ProductVariantResponse;
 import com.example.mens_clothing_store.catalog.mapper.ProductMapper;
-import com.example.mens_clothing_store.catalog.model.*;
-import com.example.mens_clothing_store.catalog.repository.*;
+import com.example.mens_clothing_store.catalog.model.Product;
+import com.example.mens_clothing_store.catalog.model.ProductColor;
+import com.example.mens_clothing_store.catalog.model.ProductImage;
+import com.example.mens_clothing_store.catalog.model.ProductVariant;
+import com.example.mens_clothing_store.catalog.repository.ProductColorRepository;
+import com.example.mens_clothing_store.catalog.repository.ProductImageRepository;
+import com.example.mens_clothing_store.catalog.repository.ProductRepository;
+import com.example.mens_clothing_store.catalog.repository.ProductVariantRepository;
 import com.example.mens_clothing_store.common.exception.ProductNotFoundException;
-import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -26,13 +33,12 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class CatalogProductService {
 
-    private final CatalogProductDao catalogProductDao;
+    private final CatalogCacheReader catalogCacheReader;
     private final ProductRepository productRepository;
     private final ProductColorRepository productColorRepository;
     private final ProductVariantRepository productVariantRepository;
     private final ProductImageRepository productImageRepository;
     private final ProductMapper productMapper;
-    private final ImageStorageService imageStorageService;
 
     public Page<CatalogProductResponse> getAllProducts(
             CatalogProductFilter filter,
@@ -46,16 +52,10 @@ public class CatalogProductService {
             );
         }
 
-        return catalogProductDao.findAll(filter, pageable)
-                .map(row -> new CatalogProductResponse(
-                        row.id(),
-                        row.name(),
-                        row.categoryName(),
-                        row.priceFrom(),
-                        row.primaryImage() == null
-                                ? null
-                                : imageStorageService.getImageUrl(row.primaryImage())
-                ));
+        String cacheKey = CatalogCacheKey.forCatalog(filter, pageable);
+        CatalogPage page = catalogCacheReader.getPage(cacheKey, filter, pageable);
+
+        return page.toPage(pageable);
     }
 
     public ProductDetailsResponse getProductById(Long productId) {
