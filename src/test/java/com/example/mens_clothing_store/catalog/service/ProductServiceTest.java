@@ -1,5 +1,6 @@
 package com.example.mens_clothing_store.catalog.service;
 
+import com.example.mens_clothing_store.catalog.cache.CatalogChangedEvent;
 import com.example.mens_clothing_store.catalog.dto.request.ProductUpdateRequest;
 import com.example.mens_clothing_store.catalog.dto.response.ProductResponse;
 import com.example.mens_clothing_store.catalog.mapper.ProductMapper;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -20,7 +22,9 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -45,6 +49,9 @@ class ProductServiceTest {
     @Mock
     private ProductMapper productMapper;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private ProductService service;
 
     @BeforeEach
@@ -55,7 +62,8 @@ class ProductServiceTest {
                 productVariantService,
                 colorRepository,
                 productImageService,
-                productMapper
+                productMapper,
+                eventPublisher
         );
     }
 
@@ -88,6 +96,7 @@ class ProductServiceTest {
         assertThat(product.getDescription()).isEqualTo("New description");
         assertThat(product.getBasePrice()).isEqualByComparingTo("150.00");
         assertThat(product.isActive()).isFalse();
+        verify(eventPublisher).publishEvent(any(CatalogChangedEvent.class));
     }
 
     @Test
@@ -118,6 +127,7 @@ class ProductServiceTest {
 
         assertThat(result).isSameAs(expected);
         assertThat(product.isActive()).isTrue();
+        verify(eventPublisher).publishEvent(any(CatalogChangedEvent.class));
     }
 
     @Test
@@ -134,7 +144,7 @@ class ProductServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Active flag is required");
 
-        verifyNoInteractions(productRepository, categoryRepository, productMapper);
+        verifyNoInteractions(productRepository, categoryRepository, productMapper, eventPublisher);
     }
 
     private static Category category() {

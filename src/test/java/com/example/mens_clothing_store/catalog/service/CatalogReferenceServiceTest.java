@@ -1,5 +1,8 @@
 package com.example.mens_clothing_store.catalog.service;
 
+import com.example.mens_clothing_store.catalog.cache.CategoryChangedEvent;
+import com.example.mens_clothing_store.catalog.dto.request.CategoryCreateRequest;
+import com.example.mens_clothing_store.catalog.dto.response.CategoryCreateResponse;
 import com.example.mens_clothing_store.catalog.dto.response.CategoryResponse;
 import com.example.mens_clothing_store.catalog.dto.response.ColorResponse;
 import com.example.mens_clothing_store.catalog.dto.response.SizeResponse;
@@ -14,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 
 import java.util.ArrayList;
@@ -35,6 +39,9 @@ class CatalogReferenceServiceTest {
 
     @Mock
     private SizeRepository sizeRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Test
     void getAllCategoriesMapsIdParentAndActivityAndSortsByName() {
@@ -59,7 +66,7 @@ class CatalogReferenceServiceTest {
         when(categoryRepository.findAll(any(Sort.class)))
                 .thenReturn(List.of(child));
 
-        CategoryService service = new CategoryService(categoryRepository);
+        CategoryService service = new CategoryService(categoryRepository, eventPublisher);
 
         List<CategoryResponse> result = service.getAllCategories();
 
@@ -115,5 +122,23 @@ class CatalogReferenceServiceTest {
                 new SizeResponse(2L, "M", 2)
         );
         verify(sizeRepository).findAllByOrderBySortOrderAsc();
+    }
+
+    @Test
+    void createCategoryPublishesCategoryChangedEvent() {
+        when(categoryRepository.save(any(Category.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        CategoryService service = new CategoryService(categoryRepository, eventPublisher);
+
+        CategoryCreateResponse result = service.createCategory(
+                new CategoryCreateRequest("Shirts", "shirts", null)
+        );
+
+        assertThat(result).isEqualTo(
+                new CategoryCreateResponse("Shirts", "shirts", null)
+        );
+        verify(categoryRepository).save(any(Category.class));
+        verify(eventPublisher).publishEvent(any(CategoryChangedEvent.class));
     }
 }
