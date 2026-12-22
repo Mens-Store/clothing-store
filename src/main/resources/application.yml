@@ -2,6 +2,16 @@
 spring:
   application:
     name: mens-clothing-store
+  cache:
+    type: redis
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
 
 security:
   jwt:
@@ -12,6 +22,9 @@ security:
     rotation-grace-period: ${REFRESH_ROTATION_GRACE:PT5S}
 
 app:
+  cache:
+    categories-ttl: ${CACHE_CATEGORIES_TTL:PT1H}
+    catalog-ttl: ${CACHE_CATALOG_TTL:PT5M}
   payment:
     provider: ${PAYMENT_PROVIDER:FAKE}
     currency: ${PAYMENT_CURRENCY:RUB}

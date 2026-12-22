@@ -1,5 +1,6 @@
 package com.example.mens_clothing_store.catalog.service;
 
+import com.example.mens_clothing_store.catalog.cache.CatalogChangedEvent;
 import com.example.mens_clothing_store.catalog.dto.request.ProductVariantCreateRequest;
 import com.example.mens_clothing_store.catalog.dto.request.ProductVariantUpdateRequest;
 import com.example.mens_clothing_store.catalog.dto.response.ProductVariantResponse;
@@ -11,6 +12,7 @@ import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import com.example.mens_clothing_store.inventory.repository.InventoryBalanceRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.web.PagedModel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,17 +30,20 @@ public class ProductVariantService {
     private final SizeRepository sizeRepository;
     private final ProductColorRepository productColorRepository;
     private final ProductMapper productMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ProductVariantService(
             ProductVariantRepository productVariantRepository,
             SizeRepository sizeRepository,
             ProductColorRepository productColorRepository,
-            ProductMapper productMapper
+            ProductMapper productMapper,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.productVariantRepository = productVariantRepository;
         this.sizeRepository = sizeRepository;
         this.productMapper = productMapper;
         this.productColorRepository = productColorRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -96,6 +101,8 @@ public class ProductVariantService {
 
             productColor.addVariant(variant);
         }
+
+        eventPublisher.publishEvent(new CatalogChangedEvent());
     }
 
     @Transactional
@@ -144,6 +151,8 @@ public class ProductVariantService {
 
         productColor.addVariant(variant);
 
+        eventPublisher.publishEvent(new CatalogChangedEvent());
+
         return productMapper.toProductVariantResponse(variant);
     }
 
@@ -182,6 +191,8 @@ public class ProductVariantService {
 
         variant.changeSku(request.sku());
         variant.changePrice(request.price());
+
+        eventPublisher.publishEvent(new CatalogChangedEvent());
 
         return productMapper.toProductVariantResponse(variant);
     }

@@ -1,11 +1,15 @@
 package com.example.mens_clothing_store.catalog.service;
 
+import com.example.mens_clothing_store.catalog.cache.CategoryChangedEvent;
 import com.example.mens_clothing_store.catalog.dto.request.CategoryCreateRequest;
 import com.example.mens_clothing_store.catalog.dto.response.CategoryCreateResponse;
 import com.example.mens_clothing_store.catalog.dto.response.CategoryResponse;
 import com.example.mens_clothing_store.catalog.model.Category;
 import com.example.mens_clothing_store.catalog.repository.CategoryRepository;
+import com.example.mens_clothing_store.common.cache.CacheNames;
 import com.example.mens_clothing_store.common.exception.CategoryNotFoundException;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,11 +20,17 @@ import java.util.List;
 public class CategoryService {
 
     private final CategoryRepository categoryRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public CategoryService(CategoryRepository categoryRepository) {
+    public CategoryService(
+            CategoryRepository categoryRepository,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.categoryRepository = categoryRepository;
+        this.eventPublisher = eventPublisher;
     }
 
+    @Cacheable(cacheNames = CacheNames.CATEGORIES, key = "'all'")
     @Transactional(readOnly = true)
     public List<CategoryResponse> getAllCategories() {
         return categoryRepository.findAll(Sort.by(Sort.Direction.ASC, "name"))
@@ -37,6 +47,7 @@ public class CategoryService {
                 .toList();
     }
 
+    @Transactional
     public CategoryCreateResponse createCategory(CategoryCreateRequest request) {
 
         categoryRepository.save(new Category(
@@ -47,6 +58,8 @@ public class CategoryService {
                 null,
                 true
         ));
+
+        eventPublisher.publishEvent(new CategoryChangedEvent());
 
         return new CategoryCreateResponse(
                 request.name(),

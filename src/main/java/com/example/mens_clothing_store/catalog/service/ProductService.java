@@ -1,5 +1,6 @@
 package com.example.mens_clothing_store.catalog.service;
 
+import com.example.mens_clothing_store.catalog.cache.CatalogChangedEvent;
 import com.example.mens_clothing_store.catalog.dto.request.ProductColorCreateRequest;
 import com.example.mens_clothing_store.catalog.dto.request.ProductCreateRequest;
 import com.example.mens_clothing_store.catalog.dto.request.ProductUpdateRequest;
@@ -16,6 +17,7 @@ import com.example.mens_clothing_store.common.exception.ProductNotFoundException
 import com.example.mens_clothing_store.inventory.model.InventoryBalance;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.web.PagedModel;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
@@ -35,6 +37,7 @@ public class ProductService {
     private final ProductImageService productImageService;
     private final ProductMapper productMapper;
     private final ColorRepository colorRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ProductService(
             ProductRepository productRepository,
@@ -42,7 +45,8 @@ public class ProductService {
             ProductVariantService productVariantService,
             ColorRepository colorRepository,
             ProductImageService productImageService,
-            ProductMapper productMapper
+            ProductMapper productMapper,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
@@ -50,6 +54,7 @@ public class ProductService {
         this.productImageService = productImageService;
         this.productMapper = productMapper;
         this.colorRepository = colorRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -127,6 +132,8 @@ public class ProductService {
 
         Product savedProduct = productRepository.saveAndFlush(product);
 
+        eventPublisher.publishEvent(new CatalogChangedEvent());
+
         return productMapper.toResponse(savedProduct);
     }
 
@@ -171,6 +178,8 @@ public class ProductService {
             product.deactivate();
         }
 
+        eventPublisher.publishEvent(new CatalogChangedEvent());
+
         return productMapper.toResponse(product);
     }
 
@@ -181,6 +190,8 @@ public class ProductService {
                         new ProductNotFoundException("Product not found"));
 
         productRepository.delete(product);
+
+        eventPublisher.publishEvent(new CatalogChangedEvent());
     }
 
     private List<MultipartFile> selectImages(
