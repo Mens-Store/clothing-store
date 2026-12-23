@@ -1,4 +1,4 @@
-# Security — L'ESSENCE backend
+# Security — Mens Clothing Store backend
 
 > Документ описывает фактическую модель безопасности: аутентификацию, JWT,
 > refresh-токены, правила доступа к URL, CORS и подтверждённые риски.

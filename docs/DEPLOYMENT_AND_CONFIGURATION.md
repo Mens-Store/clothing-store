@@ -1,4 +1,4 @@
-# Deployment and Configuration — L'ESSENCE backend
+# Deployment and Configuration — Mens Clothing Store backend
 
 > Профили Spring, переменные окружения, локальный запуск, Dockerfile, CI и
 > production-чек-лист. Секреты и значения переменных не приводятся — только
