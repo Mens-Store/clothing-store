@@ -1,4 +1,4 @@
-# Business Flows — L'ESSENCE backend
+# Business Flows — Mens Clothing Store backend
 
 > Ключевые бизнес-сценарии: участники, последовательности вызовов, состояния и
 > ограничения. Документ опирается на 15 сценариев из [USER_FLOWS.md](USER_FLOWS.md)
