@@ -1,4 +1,4 @@
-# Architecture — L'ESSENCE backend
+# Architecture — Mens Clothing Store backend
 
 > Архитектурный обзор фактического кода: модульный монолит, слои, зависимости
 > модулей и принятые решения. Диаграммы выполнены в Mermaid.

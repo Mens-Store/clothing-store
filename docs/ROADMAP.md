@@ -1,4 +1,4 @@
-# Roadmap — L'ESSENCE backend
+# Roadmap — Mens Clothing Store backend
 
 > Направления развития от текущего состояния MVP к надёжному production-контуру.
 > Документ **не является описанием реализованного**: всё, что помечено как

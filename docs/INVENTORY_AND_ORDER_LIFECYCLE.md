@@ -1,4 +1,4 @@
-# Inventory and Order Lifecycle — L'ESSENCE backend
+# Inventory and Order Lifecycle — Mens Clothing Store backend
 
 > Инварианты остатков, операции склада, жизненный цикл резерваций и заказов.
 > Показывает, что реализовано в inventory, что существует только как модель

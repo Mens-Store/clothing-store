@@ -1,4 +1,4 @@
-# L'ESSENCE — backend интернет-магазина мужской одежды
+# Mens Clothing Store — backend интернет-магазина мужской одежды
 
 Модульный монолит на **Java 21 / Spring Boot 4.1.2** для магазина мужской
 одежды (classic / smart casual / understated premium).

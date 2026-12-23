@@ -1,4 +1,4 @@
-# Testing — L'ESSENCE backend
+# Testing — Mens Clothing Store backend
 
 > Фактическое состояние тестов: что покрыто, как запускается, что не проверено.
 > Цифры подтверждены полным прогоном `./mvnw --batch-mode --no-transfer-progress

@@ -1,4 +1,4 @@
-# Database — L'ESSENCE backend
+# Database — Mens Clothing Store backend
 
 > Схема данных PostgreSQL, выведенная из JPA-сущностей и миграций.
 > ER-диаграмма, таблицы, ограничения, индексы, блокировки и пробелы целостности.

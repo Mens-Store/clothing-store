@@ -1,4 +1,4 @@
-# Payment and Refunds — L'ESSENCE backend
+# Payment and Refunds — Mens Clothing Store backend
 
 > Модель платежей и возвратов, фактические доменные переходы и план интеграции.
 > Важно: на текущий момент платёжный и возвратный контуры **не реализованы**

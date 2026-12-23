@@ -1,4 +1,4 @@
-# API Documentation — L'ESSENCE backend
+# API Documentation — Mens Clothing Store backend
 
 > Справочник фактического HTTP API: все **12 контроллеров** и **35 mappings**,
 > подтверждённые по коду. Полные примеры запросов/ответов и DTO — в
