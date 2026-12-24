@@ -6,9 +6,7 @@
 
 ## 1. Что это за проект
 
-**Mens Clothing Store** — backend интернет-магазина мужской одежды в направлении
-classic / smart casual / understated premium. Проект одновременно является
-реальным бизнес-продуктом и учебным инженерным проектом.
+**Mens Clothing Store** — backend интернет-магазина мужской одежды.
 
 Репозиторий и Maven-артефакт: `mens-clothing-store`
 (`com.example:mens-clothing-store:0.0.1-SNAPSHOT`).
