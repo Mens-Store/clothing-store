@@ -7,28 +7,31 @@
 
 - СУБД: **PostgreSQL**.
 - ORM: Spring Data JPA / Hibernate.
-- Профиль `dev`: `spring.jpa.hibernate.ddl-auto: update` — схема создаётся/обновляется
-  Hibernate по сущностям.
-- Профиль `prod`: `ddl-auto: validate` — Hibernate **проверяет** соответствие
-  схемы, но не создаёт её.
-- Flyway: зависимости **закомментированы** в `pom.xml`; в `application-prod.yml`
-  есть `spring.flyway.enabled: true`, но без зависимости Flyway не запускается.
+- Во всех профилях (`dev`, `prod`, `test`): `spring.jpa.hibernate.ddl-auto: validate` —
+  Hibernate только **проверяет** соответствие схемы сущностям и не меняет её.
+- Flyway подключён (`spring-boot-starter-flyway`, `flyway-database-postgresql`).
+  Общие настройки в `application.yml`: `spring.flyway.enabled: true`,
+  `locations: classpath:db/migration`. Миграции выполняются до инициализации
+  Hibernate, схема создаётся только SQL-миграциями.
 
 ### Файлы миграций
 
-| Файл | Содержимое | Фактический статус |
-|---|---|---|
-| `V1__create_products_table.sql` | пустой файл | заглушка |
-| `V2__create_refresh_tokens_table.sql` | `CREATE TABLE refresh_tokens` + 3 индекса | единственная содержательная миграция |
+| Файл | Таблицы |
+|---|---|
+| `V1__create_users_and_auth_tables.sql` | `users`, `user_profiles`, `user_addresses`, `refresh_tokens`, `delivery_point` |
+| `V2__create_catalog_tables.sql` | `categories`, `colors`, `sizes`, `products`, `product_colors`, `product_variants`, `product_images`, `product_attributes`, `product_attribute_values` |
+| `V3__create_inventory_tables.sql` | `inventory_balances`, `inventory_movements`, `inventory_reservations` |
+| `V4__create_cart_tables.sql` | `carts`, `cart_items` |
+| `V5__create_orders_and_delivery_tables.sql` | `orders`, `order_items`, `deliveries` |
+| `V6__create_payments_and_refunds_tables.sql` | `payments`, `refunds` |
+| `V7__create_return_tables.sql` | `return_requests`, `return_items` |
 
-> **Важно:** в репозитории нет миграций для `users`, `products`, `categories`,
-> `colors`, `sizes`, `product_colors`, `product_variants`, `product_images`,
-> `product_attributes`, `product_attribute_values`, `inventory_balances`,
-> `inventory_movements`, `inventory_reservations`, `carts`, `cart_items`,
-> `orders`, `order_items`, `payments`, `deliveries`, `return_requests`,
-> `return_items`, `user_profiles`, `user_addresses`. В production-профиле
-> (`validate`) схему придётся подготовить вручную либо включить Flyway и
-> написать миграции (см. [ROADMAP.md](ROADMAP.md)).
+> Прежние черновые `V1`–`V3` были заменены до включения Flyway: история миграций
+> нигде не применялась (Flyway-зависимости были закомментированы, в `dev`
+> использовался `ddl-auto: update`). Новый набор с нуля покрывает все 26
+> JPA-сущностей; применение на чистой PostgreSQL 17 и Hibernate `validate`
+> проверяются `FlywayMigrationIntegrationTest`. Повторный запуск на уже
+> мигрированной БД не выполняет миграций.
 
 ## 2. ER-диаграмма
 
@@ -42,6 +45,16 @@ erDiagram
     USERS ||--o{ RETURN_REQUESTS : "return requests"
 
     REFRESH_TOKENS ||--o| REFRESH_TOKENS : "replaced_by"
+
+    DELIVERY_POINT {
+        bigint id PK
+        varchar provider
+        varchar external_id
+        varchar name
+        varchar address
+        varchar city
+        varchar postal_code
+    }
 
     CATEGORIES ||--o{ CATEGORIES : "parent"
     CATEGORIES ||--o{ PRODUCTS : "products"
@@ -64,6 +77,7 @@ erDiagram
     ORDERS ||--o{ ORDER_ITEMS : "items"
     PRODUCT_VARIANTS ||--o{ ORDER_ITEMS : "ordered"
     ORDERS ||--o{ PAYMENTS : "payments"
+    PAYMENTS ||--o{ REFUNDS : "refunds"
     ORDERS ||--o| DELIVERIES : "delivery"
     ORDERS ||--o{ RETURN_REQUESTS : "returns"
     RETURN_REQUESTS ||--o{ RETURN_ITEMS : "items"
@@ -228,6 +242,8 @@ erDiagram
         numeric delivery_cost
         numeric discount
         numeric total_amount
+        timestamp payment_expires_at
+        varchar checkout_key
         timestamp created_at
         timestamp updated_at
         bigint version
@@ -248,11 +264,29 @@ erDiagram
         bigint id PK
         bigint order_id FK
         varchar provider
-        varchar external_payment_id
+        varchar external_payment_id UK
         numeric amount
+        varchar currency
         varchar status
+        varchar payment_url
+        varchar idempotency_key UK
+        numeric refunded_amount
         timestamp created_at
+        timestamp updated_at
         timestamp paid_at
+        timestamp refunded_at
+        bigint version
+    }
+    REFUNDS {
+        bigint id PK
+        bigint payment_id FK
+        numeric amount
+        varchar currency
+        varchar status
+        varchar external_refund_id UK
+        varchar idempotency_key UK
+        timestamp created_at
+        timestamp updated_at
         bigint version
     }
     DELIVERIES {
@@ -360,7 +394,7 @@ erDiagram
 | `replaced_by_id` | `BIGINT` | UNIQUE, FK → `refresh_tokens.id`, nullable |
 
 Индексы: `idx_refresh_tokens_family_id`, `idx_refresh_tokens_user_id`.
-Источник DDL: `V2__create_refresh_tokens_table.sql`.
+Источник DDL: `V1__create_users_and_auth_tables.sql`.
 
 ### 3.2 Catalog
 
@@ -521,14 +555,21 @@ Unique: `uk_cart_items_cart_variant (cart_id, variant_id)`.
 | `id` | `BIGSERIAL` | PK |
 | `order_number` | `VARCHAR(50)` | NOT NULL, UNIQUE (`uk_orders_order_number`) |
 | `user_id` | `BIGINT` | FK → `users.id`, NOT NULL |
-| `status` | `VARCHAR(30)` | NOT NULL, enum `OrderStatus` |
-| `items_total` | `NUMERIC(12,2)` | NOT NULL |
-| `delivery_cost` | `NUMERIC(12,2)` | NOT NULL |
-| `discount` | `NUMERIC(12,2)` | NOT NULL |
-| `total_amount` | `NUMERIC(12,2)` | NOT NULL |
+| `status` | `VARCHAR(30)` | NOT NULL, default `PENDING_PAYMENT`, enum `OrderStatus` |
+| `items_total` | `NUMERIC(12,2)` | NOT NULL, default `0` |
+| `delivery_cost` | `NUMERIC(12,2)` | NOT NULL, default `0` |
+| `discount` | `NUMERIC(12,2)` | NOT NULL, default `0` |
+| `total_amount` | `NUMERIC(12,2)` | NOT NULL, default `0` |
+| `payment_expires_at` | `TIMESTAMP` | NOT NULL |
+| `checkout_key` | `VARCHAR(100)` | nullable |
 | `created_at` | `TIMESTAMP` | NOT NULL |
 | `updated_at` | `TIMESTAMP` | NOT NULL |
-| `version` | `BIGINT` | `@Version` |
+| `version` | `BIGINT` | NOT NULL, `@Version` |
+
+Unique: `uk_orders_order_number (order_number)`,
+`uk_orders_user_checkout_key (user_id, checkout_key)`.
+Индексы: `idx_orders_user_id (user_id)`,
+`idx_orders_status_payment_expires_at (status, payment_expires_at)`.
 
 #### `order_items`
 | Колонка | Тип | Ограничения |
@@ -550,14 +591,36 @@ Unique: `uk_cart_items_cart_variant (cart_id, variant_id)`.
 | `id` | `BIGSERIAL` | PK |
 | `order_id` | `BIGINT` | FK → `orders.id`, NOT NULL |
 | `provider` | `VARCHAR(30)` | NOT NULL, enum `PaymentProvider` |
-| `external_payment_id` | `VARCHAR(150)` | nullable |
+| `external_payment_id` | `VARCHAR(150)` | nullable, UNIQUE (`uk_payments_external_id`) |
 | `amount` | `NUMERIC(12,2)` | NOT NULL |
-| `status` | `VARCHAR(30)` | NOT NULL, enum `PaymentStatus` |
+| `currency` | `VARCHAR(3)` | NOT NULL |
+| `status` | `VARCHAR(30)` | NOT NULL, default `PENDING`, enum `PaymentStatus` |
+| `payment_url` | `VARCHAR(500)` | nullable |
+| `idempotency_key` | `VARCHAR(100)` | NOT NULL, UNIQUE (`uk_payments_idempotency_key`) |
+| `refunded_amount` | `NUMERIC(12,2)` | NOT NULL, default `0` |
 | `created_at` | `TIMESTAMP` | NOT NULL |
+| `updated_at` | `TIMESTAMP` | NOT NULL |
 | `paid_at` | `TIMESTAMP` | nullable |
-| `version` | `BIGINT` | `@Version` |
+| `refunded_at` | `TIMESTAMP` | nullable |
+| `version` | `BIGINT` | NOT NULL, `@Version` |
 
-Индекс: `idx_payments_order_id`.
+Индексы: `idx_payments_order_id (order_id)`, `idx_payments_status (status)`.
+
+#### `refunds`
+| Колонка | Тип | Ограничения |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK |
+| `payment_id` | `BIGINT` | FK → `payments.id`, NOT NULL |
+| `amount` | `NUMERIC(12,2)` | NOT NULL |
+| `currency` | `VARCHAR(3)` | NOT NULL |
+| `status` | `VARCHAR(30)` | NOT NULL, default `PENDING`, enum `RefundStatus` |
+| `external_refund_id` | `VARCHAR(150)` | nullable, UNIQUE (`uk_refunds_external_id`) |
+| `idempotency_key` | `VARCHAR(100)` | NOT NULL, UNIQUE (`uk_refunds_idempotency_key`) |
+| `created_at` | `TIMESTAMP` | NOT NULL |
+| `updated_at` | `TIMESTAMP` | NOT NULL |
+| `version` | `BIGINT` | NOT NULL, `@Version` |
+
+Индекс: `idx_refunds_payment_id (payment_id)`.
 
 #### `deliveries`
 | Колонка | Тип | Ограничения |
@@ -612,11 +675,23 @@ Unique: `uk_cart_items_cart_variant (cart_id, variant_id)`.
 > `ReturnRequest`/`ReturnItem` имеют `@Setter` и публичный конструктор без
 > аргументов, без lifecycle-методов и доменных инвариантов — это заготовка.
 
-### 3.5 Неполная сущность `DeliveryPoint`
+### 3.5 Справочник `DeliveryPoint` (`delivery_point`)
 
-`user/model/DeliveryPoint.java` — `@Entity` с единственным полем `id`, без
-явного имени таблицы и связей. Не используется. Фактически незавершённая
-заготовка.
+`user/model/DeliveryPoint.java` не имеет явного `@Table`, поэтому Hibernate
+отображает его на таблицу `delivery_point`.
+
+| Колонка | Тип | Ограничения |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK |
+| `provider` | `VARCHAR(255)` | nullable |
+| `external_id` | `VARCHAR(255)` | nullable |
+| `name` | `VARCHAR(255)` | nullable |
+| `address` | `VARCHAR(255)` | nullable |
+| `city` | `VARCHAR(255)` | nullable |
+| `postal_code` | `VARCHAR(255)` | nullable |
+
+Таблица создана в `V1__create_users_and_auth_tables.sql`; API и сервис для
+справочника отсутствуют, данные не наполняются.
 
 ## 4. Enum'ы (хранятся как `VARCHAR` через `@Enumerated(EnumType.STRING)`)
 
@@ -629,8 +704,9 @@ Unique: `uk_cart_items_cart_variant (cart_id, variant_id)`.
 | `InventoryAdjustmentDirection` | `INCREASE`, `DECREASE` |
 | `ReservationStatus` | `ACTIVE`, `CONSUMED`, `RELEASED`, `EXPIRED` |
 | `OrderStatus` | `PENDING_PAYMENT`, `PAID`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`, `REFUNDED` |
-| `PaymentStatus` | `PENDING`, `SUCCEEDED`, `FAILED`, `CANCELLED`, `REFUNDED` |
-| `PaymentProvider` | `TBANK`, `YOOMONEY` |
+| `PaymentStatus` | `PENDING`, `SUCCEEDED`, `FAILED`, `CANCELLED`, `PARTIALLY_REFUNDED`, `REFUNDED` |
+| `PaymentProvider` | `FAKE`, `TBANK`, `YOOMONEY` |
+| `RefundStatus` | `PENDING`, `SUCCEEDED`, `FAILED` |
 | `DeliveryStatus` | `CREATED`, `WAITING_FOR_HANDOVER`, `IN_TRANSIT`, `READY_FOR_PICKUP`, `DELIVERED`, `RETURNED`, `CANCELLED` |
 | `DeliveryProvider` | `CDEK`, `RUSSIAN_POST` |
 | `DeliveryMethod` | `PICKUP_POINT`, `COURIER` |
@@ -647,32 +723,63 @@ Unique: `uk_cart_items_cart_variant (cart_id, variant_id)`.
 | `uk_users_email` | `users` | `email` |
 | `uk_user_profiles_user` | `user_profiles` | `user_id` |
 | `uk_refresh_tokens_token_hash` | `refresh_tokens` | `token_hash` |
+| `uk_refresh_tokens_replaced_by` | `refresh_tokens` | `replaced_by_id` |
+| `uk_categories_name` | `categories` | `name` |
+| `uk_categories_slug` | `categories` | `slug` |
+| `uk_colors_name` | `colors` | `name` |
+| `uk_colors_code` | `colors` | `code` |
+| `uk_sizes_name` | `sizes` | `name` |
 | `uk_product_color` | `product_colors` | `product_id, color_id` |
 | `uk_variant_sku` | `product_variants` | `sku` |
 | `uk_product_color_size` | `product_variants` | `product_color_id, size_id` |
+| `uk_product_attributes_name` | `product_attributes` | `name` |
+| `uk_product_attributes_code` | `product_attributes` | `code` |
 | `uk_inventory_variant` | `inventory_balances` | `variant_id` |
 | `uk_carts_user` | `carts` | `user_id` |
 | `uk_cart_items_cart_variant` | `cart_items` | `cart_id, variant_id` |
 | `uk_orders_order_number` | `orders` | `order_number` |
+| `uk_orders_user_checkout_key` | `orders` | `user_id, checkout_key` |
+| `uk_payments_external_id` | `payments` | `external_payment_id` |
+| `uk_payments_idempotency_key` | `payments` | `idempotency_key` |
+| `uk_refunds_idempotency_key` | `refunds` | `idempotency_key` |
+| `uk_refunds_external_id` | `refunds` | `external_refund_id` |
 | `uk_deliveries_order` | `deliveries` | `order_id` |
-
-Плюс unique-колонки без явного имени constraint: `categories.name`,
-`categories.slug`, `colors.name`, `colors.code`, `sizes.name`,
-`product_attributes.name`, `product_attributes.code`, `refresh_tokens.replaced_by_id`.
 
 ### Indexes
 
-| Имя | Таблица | Колонка |
+| Имя | Таблица | Колонки |
 |---|---|---|
 | `idx_refresh_tokens_family_id` | `refresh_tokens` | `family_id` |
 | `idx_refresh_tokens_user_id` | `refresh_tokens` | `user_id` |
+| `idx_orders_user_id` | `orders` | `user_id` |
+| `idx_orders_status_payment_expires_at` | `orders` | `status, payment_expires_at` |
+| `idx_order_items_order_id` | `order_items` | `order_id` |
 | `idx_payments_order_id` | `payments` | `order_id` |
+| `idx_payments_status` | `payments` | `status` |
+| `idx_refunds_payment_id` | `refunds` | `payment_id` |
 | `idx_deliveries_tracking_number` | `deliveries` | `tracking_number` |
 
 > Остальные FK-колонки (например, `cart_items.cart_id`,
-> `inventory_movements.variant_id`, `orders.user_id`) не имеют явно объявленных
-> индексов в сущностях. PostgreSQL не создаёт индексы на FK автоматически —
+> `inventory_movements.variant_id`, `inventory_reservations.variant_id`) не имеют
+> явно объявленных индексов. PostgreSQL не создаёт индексы на FK автоматически —
 > стоит проверить план запросов под нагрузкой.
+
+### Поведение удаления (`ON DELETE`)
+
+- `ON DELETE CASCADE` для зависимых/дочерних строк: `user_profiles`,
+  `user_addresses`, `refresh_tokens` → `users`; `product_colors`,
+  `product_images`, `product_attribute_values` → `products`;
+  `product_variants` → `product_colors`; `inventory_balances` →
+  `product_variants`; `carts` → `users`; `cart_items` → `carts`; `order_items`,
+  `deliveries` → `orders`; `return_items` → `return_requests`.
+- `ON DELETE SET NULL`: `categories.parent_id`, `refresh_tokens.replaced_by_id`,
+  `product_images.product_color_id`.
+- Без каскада (поведение по умолчанию PostgreSQL, удаление блокируется при
+  наличии ссылок): ссылки на справочники, заказы, платежи/возвраты и
+  исторические записи склада (`order_items.variant_id`, `payments.order_id`,
+  `refunds.payment_id`, `return_requests.order_id`, `inventory_movements.variant_id`,
+  `inventory_reservations.variant_id`, `cart_items.variant_id`). Удаление
+  товара/варианта с заказами, корзинами или складской историей блокируется FK.
 
 ## 6. Блокировки и версионирование
 
@@ -695,30 +802,25 @@ Unique: `uk_cart_items_cart_variant (cart_id, variant_id)`.
 
 | # | Проблема | Влияние |
 |---|---|---|
-| D1 | Нет миграций почти для всех таблиц; `prod` работает с `ddl-auto: validate` | Невозможно воспроизвести схему на чистой БД без ручного DDL |
-| D2 | `spring.flyway.enabled=true` при отсутствующей зависимости Flyway | Настройка не действует; создаёт ложное ощущение автоматических миграций |
-| D3 | `inventory_movements.order_id` и `inventory_reservations.order_id` — `Long` без FK | Можно записать движение/резерв с несуществующим `order_id` |
-| D4 | `InventoryMovement.reason` до 500 символов в коде, `VARCHAR(255)` в БД | Возможна ошибка вставки |
-| D5 | `products` при удалении может нарушать FK из `order_items`/`cart_items`/`inventory_*` | `DELETE /api/admin/products/{id}` может падать с 500 |
-| D6 | `orders` и связанные таблицы не имеют миграционного DDL | В prod-схеме их нужно создавать вручную |
-| D7 | `DeliveryPoint` — незавершённая entity | Hibernate может создать таблицу с одним `id` |
-| D8 | Нет индексов на части FK | Потенциально медленные join'ы и каскадные проверки |
-| D9 | Нет `CHECK`-ограничений (`stock_quantity >= 0`, `quantity > 0` и т.п.) | Инварианты держатся только в Java-коде |
-| D10 | `orders`, `order_items`, `payments`, `deliveries`, `return_*` не используются API | Данные не наполняются через приложение |
+| D1 | Удаление товара/варианта с зависимыми заказами, корзинами, движениями или резервами блокируется FK (без каскада) | `DELETE /api/admin/products/{id}` может падать с 500, если товар уже используется |
+| D2 | `inventory_movements.order_id` и `inventory_reservations.order_id` — `Long` без FK | Можно записать движение/резерв с несуществующим `order_id` |
+| D3 | `InventoryMovement.reason` до 500 символов в коде, `VARCHAR(255)` в БД | Возможна ошибка вставки на длине 256–500 |
+| D4 | Нет индексов на части FK (корзина, склад, `order_items.variant_id` и др.) | Потенциально медленные join'ы и каскадные проверки |
+| D5 | `DeliveryPoint` — таблица-справочник без API и данных | Сущность и таблица существуют, но не используются |
+| D6 | Нет `CHECK`-ограничений (`stock_quantity >= 0`, `quantity > 0` и т.п.) | Инварианты держатся только в Java-коде |
+| D7 | `orders`, `order_items`, `payments`, `deliveries`, `return_*` не используются API | Данные не наполняются через приложение |
 
 ## 8. Статус по данным
 
 | Область | Статус |
 |---|---|
-| Таблицы пользователей, каталога, корзины, inventory | Implemented (JPA; миграции частично) |
-| `refresh_tokens` | Implemented, есть SQL-миграция V2 |
-| `orders`, `order_items` | Partially Implemented (entity/DTO, нет API) |
-| `payments` | Partially Implemented (entity/enum, нет API) |
-| `deliveries` | Partially Implemented (entity/enum, нет API) |
-| `return_requests`, `return_items` | Partially Implemented (entity/enum, нет API) |
-| `product_attributes`, `product_attribute_values` | Partially Implemented (entity, нет API) |
-| `DeliveryPoint` | Not Implemented (заготовка) |
-| Flyway-миграции для основных таблиц | Not Implemented |
+| Таблицы пользователей, каталога, корзины, inventory | Implemented (JPA + Flyway V1–V4) |
+| `orders`, `order_items`, `deliveries` | Partially Implemented (entity/enum, SQL V5; API — см. [checkout-payment.md](checkout-payment.md)) |
+| `payments`, `refunds` | Partially Implemented (entity/enum, SQL V6) |
+| `return_requests`, `return_items` | Partially Implemented (entity/enum, SQL V7) |
+| `product_attributes`, `product_attribute_values` | Partially Implemented (entity + SQL V2, нет API) |
+| `delivery_point` | Not Implemented (таблица и entity без API) |
+| Flyway-миграции всех 26 таблиц | Implemented (V1–V7, `ddl-auto: validate`, проверка на Testcontainers PostgreSQL 17) |
 
 ## 9. Связанные документы
 

@@ -25,10 +25,10 @@
   6. `PUT /api/admin/products/{id}` игнорирует `active`;
   7. URL изображений несогласован (`storageKey` vs `/uploads/...`);
   8. `InventoryMapper` кладёт цвет в `productName` движения;
-  9. Flyway-зависимости закомментированы, миграций почти нет;
-  10. CI запускает `contextLoads` без PostgreSQL/env.
-- **инфраструктура**: нет Redis, Testcontainers, OpenAPI/springdoc, Docker
-  Compose, health-check/actuator, message broker, внешних интеграций.
+  9. CI запускает `contextLoads` без PostgreSQL/env.
+- **инфраструктура**: настроены Redis, Testcontainers PostgreSQL/Redis, Docker
+  Compose, Flyway (`V1`–`V7`, `ddl-auto: validate`); нет OpenAPI/springdoc,
+  health-check/actuator, message broker, внешних интеграций.
 
 Полный перечень дефектов — в [BACKEND_READINESS_REPORT.md](BACKEND_READINESS_REPORT.md),
 архитектурные границы — в [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -83,8 +83,8 @@ end-to-end состояния: каталог → корзина → оформ�
   заказов; admin-список/детали/смена статуса.
 - Отмена заказа (`PENDING_PAYMENT`/`PAID`/`PROCESSING`) с освобождением
   активных резервов.
-- Связать `InventoryReservation.orderId` с реальным заказом (FK после
-  появления таблицы заказов и миграций).
+- Связать `InventoryReservation.orderId` с реальным заказом (таблица `orders`
+  и миграции уже есть; нужен FK и доменная связь после реализации checkout).
 - Профиль и адреса: минимум — сохранить адрес доставки в заказе/`Delivery`
   (snapshot), без обязательного CRUD адресов; CRUD адресов — при необходимости.
 
@@ -158,20 +158,20 @@ end-to-end состояния: каталог → корзина → оформ�
 
 ### 3.3 База данных и миграции
 
-- Включить Flyway (раскомментировать зависимости) и создать полную
-  baseline-миграцию существующих таблиц; пустой `V1` заменить/оформить
-  корректно, `V2` сохранить как часть истории.
-- Обеспечить воспроизводимый старт на пустой БД в `prod` (`ddl-auto: validate`).
-- Добавить/проверить:
+- [x] Включить Flyway и создать полный набор миграций `V1`–`V7` для всех 26
+  таблиц; черновые `V1`–`V3` заменены до включения Flyway.
+- [x] Обеспечить воспроизводимый старт на пустой БД: `ddl-auto: validate` во
+  всех профилях, проверка в `FlywayMigrationIntegrationTest` (PostgreSQL 17).
+- [x] Уникальные ограничения для `payments`/`refunds`, включая
+  `payments.external_payment_id` и `idempotency_key`.
+- Остаётся добавить/проверить:
   - FK для `inventory_movements.order_id` и `inventory_reservations.order_id`
-    (после появления `orders`);
+    (таблица `orders` уже есть; нужно согласовать с доменной моделью);
   - `VARCHAR` для `inventory_movements.reason` (500) или ограничение DTO до 255;
-  - индексы на FK-колонки и часто используемые фильтры;
+  - индексы на остальные FK-колонки и часто используемые фильтры;
   - `CHECK`-ограничения (`quantity > 0`, `stock/reserved >= 0`, суммы >= 0);
-  - unique для `payments.external_payment_id` (с учётом nullable/partial index);
   - каскадное поведение/soft-delete для товаров, на которые ссылаются заказы.
-- Удалить или оформить `DeliveryPoint`-заготовку.
-- Проверить `ddl-auto` и миграции на реальном PostgreSQL.
+- Оформить `DeliveryPoint` API или удалить заготовку.
 
 ### 3.4 Инженерные практики
 
@@ -188,7 +188,7 @@ end-to-end состояния: каталог → корзина → оформ�
 
 - [ ] CI зелёный на чистом клоне, `contextLoads` проходит с PostgreSQL.
 - [ ] Все подтверждённые дефекты закрыты регрессионными тестами.
-- [ ] Flyway поднимает схему с нуля; `validate` проходит в prod-профиле.
+- [x] Flyway поднимает схему с нуля; `validate` проходит во всех профилях.
 - [ ] Все endpoints покрыты контрактными тестами; ошибки и пагинация едины.
 - [ ] Есть измеримое покрытие и базовый статический анализ.
 - [ ] OpenAPI/контракт синхронизирован с кодом.

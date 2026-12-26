@@ -20,10 +20,10 @@
 
 | Файл | Отслеживается Git | Назначение |
 |---|---|---|
-| `src/main/resources/application.yml` | да | Общие настройки: JWT, refresh, Redis, TTL кэша |
-| `src/main/resources/application-dev.yml` | да | Локальная БД (`DEV_DB_*`), `ddl-auto: update`, upload-dir, multipart |
-| `src/main/resources/application-prod.yml` | да | Prod-БД (`DB_*`), `ddl-auto: validate`, `spring.flyway.enabled=true` |
-| `src/test/resources/application-test.yml` | да | Test-профиль: TTL кэша, upload-dir |
+| `src/main/resources/application.yml` | да | Общие настройки: Flyway (`db/migration`), Hibernate `validate`, JWT, refresh, Redis, TTL кэша |
+| `src/main/resources/application-dev.yml` | да | Локальная БД (`DEV_DB_*`), `ddl-auto: validate`, upload-dir, multipart |
+| `src/main/resources/application-prod.yml` | да | Prod-БД (`DB_*`), `ddl-auto: validate`, Flyway `enabled: true` |
+| `src/test/resources/application-test.yml` | да | Test-профиль: `ddl-auto: validate`, TTL кэша, upload-dir |
 | `docker-compose.yml` | да | PostgreSQL + Redis для локальной разработки |
 | `.env.example` | да | Образец локальных env-переменных (без секретов) |
 | `.github/workflows/ci.yml` | да | CI: сборка и все тесты (Testcontainers) |
@@ -33,6 +33,12 @@
 
 ```yaml
 spring:
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jpa:
+    hibernate:
+      ddl-auto: validate
   cache:
     type: redis
   data:
@@ -80,7 +86,7 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: true
     properties:
       hibernate:
@@ -117,9 +123,9 @@ spring:
 
 Особенности prod-профиля:
 - `ddl-auto: validate` — Hibernate только проверяет схему.
-- `spring.flyway.enabled=true`, но **зависимость Flyway закомментирована** в
-  `pom.xml` → Flyway не выполняет миграции, а миграций для большинства таблиц
-  нет.
+- Flyway подключён (`spring-boot-starter-flyway`, `flyway-database-postgresql`),
+  `spring.flyway.enabled=true`; при старте применяются `V1`–`V7` из
+  `classpath:db/migration` до проверки схемы Hibernate.
 - `app.storage.upload-dir` не задан в `application-prod.yml`, хотя
   `ImageStorageService` требует `@Value("${app.storage.upload-dir}")` без
   значения по умолчанию. Без переменной `APP_STORAGE_UPLOAD_DIR` контекст в
@@ -161,16 +167,16 @@ spring:
 | Параметр | `dev` | `prod` |
 |---|---|---|
 | Активен по умолчанию | да (`spring.profiles.active: dev`) | нет, задаётся `SPRING_PROFILES_ACTIVE=prod` |
-| `ddl-auto` | `update` | `validate` |
+| `ddl-auto` | `validate` | `validate` |
 | `show-sql` | `true` | `false` |
 | Multipart | 10 MB / 100 MB | не задано (дефолты Spring Boot) |
 | Upload-dir | `./uploads` | не задано → нужна env |
-| Flyway | не настроен | `enabled: true`, но зависимости нет |
+| Flyway | `enabled: true` (из `application.yml`) | `enabled: true` |
 | Security | одинаково | одинаково |
 
 > В `Dockerfile` профиль **не задаётся**. Контейнер без `SPRING_PROFILES_ACTIVE`
 > стартует в профиле `dev` (из `application.yml`) и пытается использовать
-> `DEV_DB_*` и `ddl-auto: update`. Для production-образа нужно явно задать
+> `DEV_DB_*` и `ddl-auto: validate`. Для production-образа нужно явно задать
 > `SPRING_PROFILES_ACTIVE=prod`.
 
 ## 5. Локальный запуск
@@ -196,6 +202,8 @@ spring:
    ```powershell
    .\mvnw.cmd spring-boot:run
    ```
+   При старте Flyway применит миграции к БД (на чистой БД создаст все 26
+   таблиц), затем Hibernate проверит схему (`validate`).
 4. Приложение слушает порт `8080` (Spring Boot default).
 5. Каталог загрузок `./uploads` создаётся автоматически при старте
    `ImageStorageService`.
@@ -211,14 +219,17 @@ spring:
 # Полный прогон: unit + integration с Testcontainers PostgreSQL/Redis (нужен Docker)
 .\mvnw.cmd verify
 
+# Только Flyway-миграции + Hibernate validate на чистой PostgreSQL
+.\mvnw.cmd test "-Dtest=FlywayMigrationIntegrationTest"
+
 # Только Redis-интеграция
 .\mvnw.cmd test "-Dtest=CatalogRedisCacheIntegrationTest"
 ```
 
 Тестовый профиль `test` (`src/test/resources/application-test.yml`) и
 `TestContainersConfiguration` автоматически поднимают PostgreSQL и Redis в
-контейнерах; production-сервисы не используются. `contextLoads` также проходит
-через Testcontainers.
+контейнерах; production-сервисы не используются. `contextLoads` и
+`FlywayMigrationIntegrationTest` также проходят через Testcontainers.
 
 ## 6. Docker
 
@@ -249,8 +260,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 | DF4 | `SPRING_PROFILES_ACTIVE` не задан → по умолчанию `dev` |
 | DF5 | Нет тома для `/app/uploads` (изображения теряются при пересоздании контейнера) |
 | DF6 | `.dockerignore` есть, но не исключает `target/` |
-| DF7 | `ddl-auto: update` в dev-профиле внутри контейнера небезопасен для production |
-| DF8 | `docker-compose.yml` поднимает только PostgreSQL и Redis; приложение запускается на хосте |
+| DF7 | `docker-compose.yml` поднимает только PostgreSQL и Redis; приложение запускается на хосте |
 
 Рекомендуемые доработки образа: задать `ENV SPRING_PROFILES_ACTIVE=prod`,
 `ENV APP_STORAGE_UPLOAD_DIR=/app/uploads`, создать non-root пользователя,
@@ -284,11 +294,11 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
   5. `./mvnw --batch-mode --no-transfer-progress verify`.
 
 `verify` запускает все unit- и интеграционные тесты, включая
-`MensClothingStoreApplicationTests.contextLoads` и
-`CatalogRedisCacheIntegrationTest`. Оба теста используют Testcontainers
-(PostgreSQL и Redis) через `@ServiceConnection`, поэтому CI не требует
-внешних сервисов или production-секретов. На `ubuntu-latest` Docker доступен
-по умолчанию; тесты не отключаются.
+`MensClothingStoreApplicationTests.contextLoads`,
+`FlywayMigrationIntegrationTest` и `CatalogRedisCacheIntegrationTest`. Они
+используют Testcontainers (PostgreSQL и Redis) через `@ServiceConnection`,
+поэтому CI не требует внешних сервисов или production-секретов. На
+`ubuntu-latest` Docker доступен по умолчанию; тесты не отключаются.
 
 ## 8. Production-чек-лист
 
@@ -300,9 +310,9 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
       памяти/доступности
 - [ ] Задан `JWT_SECRET` (Base64, ≥ 256 бит), не хранится в репозитории
 - [ ] Задан `APP_STORAGE_UPLOAD_DIR` и примонтирован постоянный volume
-- [ ] Схема БД создана/мигрирована вручную или после включения Flyway
-- [ ] Решён вопрос с Flyway: включить зависимость и написать миграции **или**
-      убрать `spring.flyway.enabled` и управлять схемой отдельно
+- [ ] Проверено, что Flyway применяет `V1`–`V7` на пустой БД и Hibernate
+      `validate` проходит; перед деплоем с существующими данными проверена
+      история `flyway_schema_history` и сделан бэкап
 - [ ] CORS origins вынесены из кода под production-домен
 - [ ] HTTPS терминируется на reverse proxy / ingress
 - [ ] Настроены лимиты multipart и прокси (≥ 100 MB или меньше)
@@ -315,8 +325,6 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 | Код | Проблема | Влияние |
 |---|---|---|
-| DEP3 | Flyway включён в prod-конфиге, но зависимости нет | Схема не мигрируется |
-| DEP4 | Нет миграций для большинства таблиц | Prod `validate` не пройдёт на пустой БД |
 | DEP5 | `APP_STORAGE_UPLOAD_DIR` не задан в prod-профиле | Контекст не стартует без env |
 | DEP6 | Dockerfile не задаёт prod-профиль | Контейнер работает как dev |
 | DEP8 | Нет health-check | Нет автоматического контроля живости |
@@ -333,7 +341,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 | GitHub Actions CI | Implemented (Testcontainers PostgreSQL/Redis) |
 | Docker Compose (PostgreSQL + Redis) | Implemented |
 | Redis-кэширование каталога | Implemented |
-| Flyway-миграции | Not Implemented (зависимости закомментированы) |
+| Flyway-миграции | Implemented (`V1`–`V7`, `ddl-auto: validate` во всех профилях) |
 | Health-check / Actuator | Not Implemented |
 | Конфигурируемый CORS | Not Implemented |
 

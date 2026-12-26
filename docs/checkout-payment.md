@@ -370,7 +370,7 @@ sequenceDiagram
 | Order cancellation | `Order.cancel()` only from `PENDING_PAYMENT`; reservation release guarded by `ACTIVE` status; idempotent re-check after lock |
 | Refund | `Refund.idempotencyKey` unique; amount reserved before gateway call; repeat returns existing refund |
 | Late capture after cancel/expiry | `markAsSucceededLate()` + automatic full refund with `late-refund-<externalId>` key |
-| DB-level protection | Unique constraints listed in `V3__create_orders_payments_tables.sql`; `@Version` on Order, Delivery, Payment, Refund + pessimistic locks for state transitions |
+| DB-level protection | Unique constraints in `V5__create_orders_and_delivery_tables.sql` (`orders`, `deliveries`) and `V6__create_payments_and_refunds_tables.sql` (`payments`, `refunds`); `@Version` on Order, Delivery, Payment, Refund + pessimistic locks for state transitions |
 
 ## 9. REST API
 
@@ -546,19 +546,27 @@ app:
 
 ## 12. Database migration
 
-`src/main/resources/db/migration/V3__create_orders_payments_tables.sql` creates
-`orders`, `order_items`, `deliveries`, `payments`, `refunds` with foreign
-keys, indexes and unique constraints:
+Flyway is enabled in all profiles (`spring.flyway.enabled: true`,
+`locations: classpath:db/migration`) and Hibernate uses `ddl-auto: validate`.
+The order/payment schema is split by module:
 
-- `orders`: unique `order_number`, unique `(user_id, checkout_key)`.
-- `payments`: unique `external_payment_id`, unique `idempotency_key`.
-- `refunds`: unique `idempotency_key`, unique `external_refund_id`.
-- `deliveries`: unique `order_id`.
+- `V5__create_orders_and_delivery_tables.sql` creates `orders`, `order_items`
+  and `deliveries`.
+- `V6__create_payments_and_refunds_tables.sql` creates `payments` and `refunds`.
+- `V7__create_return_tables.sql` creates `return_requests` and `return_items`.
 
-Note: Flyway dependencies are currently commented out in `pom.xml` and the dev
-profile uses `spring.jpa.hibernate.ddl-auto`; the migration is prepared for
-the production profile where Flyway is enabled. Align the existing `users`
-table migration before enabling Flyway in a real environment.
+Key database constraints:
+
+- `orders`: unique `order_number`, unique `(user_id, checkout_key)`, indexes on
+  `user_id` and `(status, payment_expires_at)`.
+- `payments`: unique `external_payment_id`, unique `idempotency_key`, indexes
+  on `order_id` and `status`.
+- `refunds`: unique `idempotency_key`, unique `external_refund_id`, index on
+  `payment_id`.
+- `deliveries`: unique `order_id`, index on `tracking_number`.
+
+The full `V1`–`V7` set is verified on a clean PostgreSQL 17 database by
+`FlywayMigrationIntegrationTest` together with Hibernate schema validation.
 
 ## 13. Known limitations / MVP trade-offs
 

@@ -184,7 +184,9 @@ purchase-time snapshot, чтобы заказ не зависел от буду�
   `recipientPhone`, адрес; в `OrderResponse` — `customerName`, `customerPhone`,
   `deliveryAddress`, которых нет в `Order`). Контракт ответа не соответствует
   модели.
-- `orders` и связанные таблицы не покрыты миграциями.
+- `orders`, `order_items`, `deliveries`, `payments`, `refunds` и таблицы
+  возвратов создаются миграциями `V5`–`V7`; `inventory_movements.order_id` и
+  `inventory_reservations.order_id` всё ещё остаются `Long` без FK.
 
 ## 5. Конкуренция и блокировки
 
@@ -217,7 +219,7 @@ purchase-time snapshot, чтобы заказ не зависел от буду�
 | Заказ: доменная модель и переходы | Partially Implemented (entity only) |
 | Checkout / связь с корзиной и складом | Not Implemented |
 | Отмена заказа с освобождением резерва | Not Implemented |
-| Миграции таблиц | Not Implemented (кроме `refresh_tokens`) |
+| Миграции таблиц | Implemented (`V1`–`V7` для всех таблиц; `ddl-auto: validate`) |
 
 ## 7. Рекомендации (кратко)
 
@@ -230,7 +232,8 @@ purchase-time snapshot, чтобы заказ не зависел от буду�
 4. Добавить обработчики для `IllegalStateException`/`ProductVariantNotFoundException`
    и идемпотентность `consume`/`release`.
 5. Реализовать checkout: создать заказ и резервы в одной транзакции.
-6. Добавить FK `order_id` (или проверку существования заказа) и миграции.
+6. Добавить FK `order_id` (или проверку существования заказа) отдельной
+   миграцией после согласования доменной связи с `Order`.
 
 ## 8. Связанные документы
 

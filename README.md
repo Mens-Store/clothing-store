@@ -20,6 +20,7 @@ Implemented / Planned / Not Implemented — в документации.
 | Spring Boot | 4.1.2 |
 | Spring MVC, Spring Data JPA / Hibernate, Spring Security | starter-зависимости |
 | PostgreSQL | основная БД |
+| Flyway | миграции схемы (`V1`–`V7`), Hibernate `ddl-auto: validate` во всех профилях |
 | Redis + Spring Cache | кэширование публичного каталога (Lettuce, JSON) |
 | JJWT | 0.12.6 |
 | Lombok | optional |
@@ -27,8 +28,8 @@ Implemented / Planned / Not Implemented — в документации.
 | Тесты | JUnit 5, Mockito, AssertJ, MockMvc, Testcontainers |
 | Docker Compose | PostgreSQL + Redis для локальной разработки |
 
-Не подключены: Flyway (зависимости закомментированы), springdoc/OpenAPI,
-message broker, платёжные/доставочные интеграции.
+Не подключены: springdoc/OpenAPI, message broker, платёжные/доставочные
+интеграции.
 
 ## Быстрый старт
 
@@ -52,15 +53,19 @@ message broker, платёжные/доставочные интеграции.
 .\mvnw.cmd spring-boot:run
 ```
 
-Приложение слушает порт `8080`. Каталог загрузок по умолчанию — `./uploads`
-(в `dev`). Подробнее о кэше, TTL и инвалидации — в
-[redis-caching.md](docs/redis-caching.md).
+При старте Flyway автоматически применит миграции `src/main/resources/db/migration`,
+после чего Hibernate проверит схему (`ddl-auto: validate`). Приложение слушает
+порт `8080`. Каталог загрузок по умолчанию — `./uploads` (в `dev`). Подробнее о
+кэше, TTL и инвалидации — в [redis-caching.md](docs/redis-caching.md).
 
 ### Тесты
 
 ```powershell
 # Полный прогон: unit + integration (Testcontainers PostgreSQL/Redis), нужен Docker
 .\mvnw.cmd verify
+
+# Только Flyway-миграции + Hibernate validate на чистой PostgreSQL
+.\mvnw.cmd test "-Dtest=FlywayMigrationIntegrationTest"
 
 # Только Redis-интеграция
 .\mvnw.cmd test "-Dtest=CatalogRedisCacheIntegrationTest"
@@ -90,7 +95,8 @@ message broker, платёжные/доставочные интеграции.
 | Заказы / checkout | Implemented (API, платежи, возвраты) |
 | Платежи / доставка / возвраты | Partially Implemented (модели/enum, API нет) |
 | Redis-кэширование каталога, Docker Compose | Implemented |
-| Flyway-миграции, OpenAPI | Not Implemented |
+| Flyway-миграции (`V1`–`V7`), Hibernate `validate` | Implemented |
+| OpenAPI | Not Implemented |
 
 Известные критические дефекты и пробелы зафиксированы в
 [BACKEND_READINESS_REPORT.md](docs/BACKEND_READINESS_REPORT.md) и
