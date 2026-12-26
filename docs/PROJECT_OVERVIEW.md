@@ -48,6 +48,7 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 | Spring Security | starter `spring-boot-starter-security` | `pom.xml` |
 | Bean Validation | starter `spring-boot-starter-validation` | `pom.xml` |
 | PostgreSQL | runtime driver `org.postgresql:postgresql` | `pom.xml` |
+| Flyway | `spring-boot-starter-flyway`, `flyway-database-postgresql`; миграции `V1`–`V7`, `ddl-auto: validate` во всех профилях | `pom.xml`, `src/main/resources/db/migration`, `application.yml` |
 | JJWT | 0.12.6 (`jjwt-api`, `jjwt-impl`, `jjwt-jackson`) | `pom.xml` |
 | Lombok | optional | `pom.xml` |
 | Maven Wrapper | `mvnw` / `mvnw.cmd` | корень репозитория |
@@ -60,7 +61,6 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 
 | Технология | Фактический статус |
 |---|---|
-| Flyway | зависимости **закомментированы** в `pom.xml`; `spring.flyway.enabled=true` есть только в `application-prod.yml`, но без зависимости Flyway не запускается |
 | Redis | подключён для кэширования публичного каталога и категорий |
 | Testcontainers | подключён для интеграционных тестов PostgreSQL + Redis |
 | springdoc / OpenAPI / Swagger UI | отсутствует |
@@ -91,8 +91,8 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 
 - **12 REST-контроллеров**.
 - **35 HTTP mappings** (подробная таблица — в [API_DOCUMENTATION.md](API_DOCUMENTATION.md)).
-- **319 автоматических тестов** в 42 классах проходят командой
-  `.\mvnw.cmd verify` (включая Testcontainers PostgreSQL/Redis).
+- **321 автоматический тест** в 43 классах проходит командой
+  `.\mvnw.cmd verify` (включая Testcontainers PostgreSQL/Redis и Flyway-миграции).
 
 ## 5. Карта документации
 

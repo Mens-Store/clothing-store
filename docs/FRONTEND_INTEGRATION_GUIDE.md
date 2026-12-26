@@ -137,7 +137,7 @@
 - Delivery (CDEK/Русская почта), трекинг.
 - Returns/refunds.
 - Полноценное управление каталогом: изображения (загрузка отдельно, reorder, delete, set primary), категории/цвета/размеры CRUD, цвета товара CRUD, варианты delete/deactivate/default.
-- Admin user management, audit, rate limiting, OpenAPI, интеграционные тесты с БД/Testcontainers, Flyway-миграции.
+- Admin user management, audit, rate limiting, OpenAPI.
 
 ## 5. Чек-лист перед подключением frontend
 
