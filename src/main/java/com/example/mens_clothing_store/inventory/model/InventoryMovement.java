@@ -117,9 +117,9 @@ public class InventoryMovement {
             );
         }
 
-        if (reason.length() > 500) {
+        if (reason.trim().length() > 255) {
             throw new IllegalArgumentException(
-                    "Reason cannot exceed 500 characters"
+                    "Reason cannot exceed 255 characters"
             );
         }
     }
