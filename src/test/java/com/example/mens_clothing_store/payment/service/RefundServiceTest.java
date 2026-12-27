@@ -162,6 +162,115 @@ class RefundServiceTest {
     }
 
     @Test
+    void repeatedPendingRefundRetriesGatewayWithSameKeyAndCompletes() {
+        RefundResponse pending = refundResponse(RefundStatus.PENDING, null);
+        RefundResponse succeeded = refundResponse(RefundStatus.SUCCEEDED, "ext-refund-1");
+
+        when(paymentService.reserveRefund(PAYMENT_ID, AMOUNT, "ref-1"))
+                .thenReturn(new RefundBooking(REFUND_ID, true));
+        when(paymentService.getRefundResponse(REFUND_ID))
+                .thenReturn(pending, succeeded);
+        when(paymentService.getRefundGatewayData(REFUND_ID))
+                .thenReturn(new RefundGatewayData(
+                        "ref-1",
+                        "ext-1",
+                        AMOUNT,
+                        "RUB"
+                ));
+        when(paymentGateway.refund(any(GatewayRefundRequest.class)))
+                .thenReturn(new GatewayRefund(
+                        "ext-refund-1",
+                        GatewayRefundStatus.SUCCEEDED
+                ));
+
+        RefundResponse result = service.refundPayment(
+                PAYMENT_ID,
+                AMOUNT,
+                "ref-1"
+        );
+
+        assertThat(result).isEqualTo(succeeded);
+
+        ArgumentCaptor<GatewayRefundRequest> captor =
+                ArgumentCaptor.forClass(GatewayRefundRequest.class);
+        verify(paymentGateway).refund(captor.capture());
+        assertThat(captor.getValue().idempotencyKey()).isEqualTo("ref-1");
+        verify(paymentService).completeRefund(REFUND_ID, "ext-refund-1");
+        verify(paymentService, never()).failRefund(any());
+    }
+
+    @Test
+    void repeatedPendingRefundKeepsPendingWhenGatewayFailsTransiently() {
+        RefundResponse pending = refundResponse(RefundStatus.PENDING, null);
+
+        when(paymentService.reserveRefund(PAYMENT_ID, AMOUNT, "ref-1"))
+                .thenReturn(new RefundBooking(REFUND_ID, true));
+        when(paymentService.getRefundResponse(REFUND_ID))
+                .thenReturn(pending);
+        when(paymentService.getRefundGatewayData(REFUND_ID))
+                .thenReturn(new RefundGatewayData(
+                        "ref-1",
+                        "ext-1",
+                        AMOUNT,
+                        "RUB"
+                ));
+        when(paymentGateway.refund(any(GatewayRefundRequest.class)))
+                .thenThrow(new RuntimeException("timeout"));
+
+        assertThatThrownBy(() -> service.refundPayment(
+                PAYMENT_ID,
+                AMOUNT,
+                "ref-1"
+        ))
+                .isInstanceOf(PaymentGatewayException.class)
+                .hasMessage("Refund request failed at the payment provider");
+
+        verify(paymentService, never()).failRefund(any());
+        verify(paymentService, never()).completeRefund(any(), any());
+    }
+
+    @Test
+    void recoverPendingRefundCompletesProviderRefund() {
+        RefundResponse pending = refundResponse(RefundStatus.PENDING, null);
+        RefundResponse succeeded = refundResponse(RefundStatus.SUCCEEDED, "ext-refund-1");
+
+        when(paymentService.getRefundResponse(REFUND_ID))
+                .thenReturn(pending, succeeded);
+        when(paymentService.getRefundGatewayData(REFUND_ID))
+                .thenReturn(new RefundGatewayData(
+                        "ref-1",
+                        "ext-1",
+                        AMOUNT,
+                        "RUB"
+                ));
+        when(paymentGateway.refund(any(GatewayRefundRequest.class)))
+                .thenReturn(new GatewayRefund(
+                        "ext-refund-1",
+                        GatewayRefundStatus.SUCCEEDED
+                ));
+
+        RefundResponse result = service.recoverPendingRefund(REFUND_ID);
+
+        assertThat(result).isEqualTo(succeeded);
+        verify(paymentService).completeRefund(REFUND_ID, "ext-refund-1");
+        verify(paymentService, never()).reserveRefund(any(), any(), any());
+    }
+
+    @Test
+    void recoverAlreadyFinalizedRefundDoesNotCallGateway() {
+        RefundResponse succeeded = refundResponse(RefundStatus.SUCCEEDED, "ext-refund-1");
+
+        when(paymentService.getRefundResponse(REFUND_ID))
+                .thenReturn(succeeded);
+
+        RefundResponse result = service.recoverPendingRefund(REFUND_ID);
+
+        assertThat(result).isEqualTo(succeeded);
+        verifyNoInteractions(paymentGateway);
+        verify(paymentService, never()).completeRefund(any(), any());
+    }
+
+    @Test
     void refundOrderResolvesRefundablePayment() {
         RefundResponse response = refundResponse(RefundStatus.SUCCEEDED, "ext-refund-1");
 

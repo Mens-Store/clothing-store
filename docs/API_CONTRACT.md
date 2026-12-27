@@ -2,6 +2,19 @@
 
 Документ описывает **только реально существующее поведение** кода в текущем рабочем дереве (ветка `feature/cart`, без изменения исходников). Рекомендации и плановые улучшения вынесены в `FRONTEND_INTEGRATION_GUIDE.md` и `BACKEND_READINESS_REPORT.md`.
 
+> **Актуальное примечание (2026-12-27):** документ является историческим снимком
+> до реализации checkout/payment/refund и аудиторских исправлений. Сейчас
+> дополнительно работают `/api/checkout`, `/api/orders/**`,
+> `/api/admin/orders/**`, `/api/admin/analytics/**`, `/api/dev/payments/**`;
+> `EmailAlreadyExistsException` → 409, `ProductVariantNotFoundException` →
+> 404, `InventoryConflictException`/`DataIntegrityViolationException` → 409,
+> ошибки типов/дат query-параметров → 400, конфликты статусов резервов → 409,
+> `InventoryMovementSearchDao`/`InventoryMapper` исправлены, `login`
+> нормализует email, `PUT /api/admin/products/{id}` обновляет `active`,
+> Flyway — `V1`–`V8`. Актуальные контракты см. в
+> [API_DOCUMENTATION.md](API_DOCUMENTATION.md), [checkout-payment.md](checkout-payment.md)
+> и [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
+
 ## 1. Общие соглашения
 
 - **Base URL (локально):** `http://localhost:8080` (порт по умолчанию Spring Boot; явно в конфигурации не задан).
@@ -68,7 +81,7 @@
   ```
 - **Ошибки:**
   - `400` `"Validation failed"` + `validationErrors` — ошибки DTO.
-  - `500` `"Internal server error"` — дубликат email: `EmailAlreadyExistsException` **не обработан** в `GlobalExceptionHandler`; также гонка unique-ограничения.
+  - `409` `"Email already exists"` — дубликат email (включая гонку unique-ограничения); обновлено, см. примечание выше.
   - `500` `"Could not create cart"` — ошибка создания корзины (`CartCreationException`), транзакция регистрации откатывается.
 
 ### 2.2 `POST /api/auth/login`

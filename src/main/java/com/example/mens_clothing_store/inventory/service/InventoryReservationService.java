@@ -78,6 +78,14 @@ public class InventoryReservationService {
         InventoryReservation reservation =
                 getReservationForUpdate(reservationId);
 
+        // Release is idempotent: the reservation may already have been
+        // expired/released/consumed by another flow (for example the inventory
+        // expiration scheduler racing with order cancellation). In that case
+        // the stock was already settled and there is nothing left to release.
+        if (reservation.getStatus() != ReservationStatus.ACTIVE) {
+            return;
+        }
+
         InventoryBalance balance = getBalanceForUpdate(
                 reservation.getVariant().getId()
         );

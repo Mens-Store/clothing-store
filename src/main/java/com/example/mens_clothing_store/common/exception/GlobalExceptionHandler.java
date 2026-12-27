@@ -59,7 +59,8 @@ public class GlobalExceptionHandler {
             ProductUnavailableException.class,
             PaymentConflictException.class,
             PaymentVerificationException.class,
-            RefundNotAllowedException.class
+            RefundNotAllowedException.class,
+            InventoryConflictException.class
     })
     public ResponseEntity<ApiErrorResponse> handleConflict(
             RuntimeException ex,
@@ -96,6 +97,20 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
                 ex.getMessage(),
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation(
+            org.springframework.dao.DataIntegrityViolationException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "Request conflicts with existing data",
                 request.getRequestURI()
         );
     }

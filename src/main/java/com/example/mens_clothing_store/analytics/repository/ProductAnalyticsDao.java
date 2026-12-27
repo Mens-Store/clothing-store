@@ -202,6 +202,39 @@ public class ProductAnalyticsDao {
         return ((Number) query.getSingleResult()).longValue();
     }
 
+    public long countProfitProducts(
+            LocalDateTime from,
+            LocalDateTime to
+    ) {
+        String dateConditions = buildDateConditions(from, to);
+
+        String sql = """
+                SELECT COUNT(*)
+                FROM (
+                    SELECT p.id
+                    FROM inventory_movements im
+                    JOIN product_variants pv
+                        ON pv.id = im.variant_id
+                    JOIN product_colors pc
+                        ON pc.id = pv.product_color_id
+                    JOIN products p
+                        ON p.id = pc.product_id
+                    WHERE im.movement_type = 'SALE'
+                      AND im.order_id IS NOT NULL
+                      AND im.sale_price IS NOT NULL
+                      AND im.cost_price IS NOT NULL
+                      %s
+                    GROUP BY p.id
+                ) ranked_products
+                """.formatted(dateConditions);
+
+        Query query = em.createNativeQuery(sql);
+
+        setDateParameters(query, from, to);
+
+        return ((Number) query.getSingleResult()).longValue();
+    }
+
     public BigDecimal getTotalSales(
             LocalDateTime from,
             LocalDateTime to

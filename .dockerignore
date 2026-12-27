@@ -4,3 +4,5 @@
 *.iml
 .env
 logs/
+target/
+uploads/

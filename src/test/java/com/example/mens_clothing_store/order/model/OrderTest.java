@@ -118,6 +118,16 @@ class OrderTest {
     }
 
     @Test
+    void shippedOrderCanMoveToRefunded() {
+        Order order = paidOrder();
+        order.startProcessing();
+        order.markAsShipped();
+        order.markAsRefunded();
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.REFUNDED);
+    }
+
+    @Test
     void pendingOrderCannotBeRefunded() {
         Order order = pendingOrder();
 

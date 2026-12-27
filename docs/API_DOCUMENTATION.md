@@ -49,15 +49,14 @@
 | 400 Bad Request | Ошибка валидации, `IllegalArgumentException`, некорректный JSON, неверный enum/дата |
 | 401 Unauthorized | Нет/невалидный access token, неверный логин, невалидный refresh |
 | 403 Forbidden | Недостаточно прав |
-| 404 Not Found | Сущность не найдена (для части исключений) |
-| 409 Conflict | `DuplicateSkuException`, `DuplicateProductVariantException`, `DuplicateProductImageException`, `InsufficientStockException` |
-| 500 Internal Server Error | Необработанные исключения (включая `EmailAlreadyExistsException`, `ProductVariantNotFoundException`, `IllegalStateException`) |
+| 404 Not Found | Сущность не найдена (`ProductNotFoundException`, `ProductVariantNotFoundException`, `OrderNotFoundException`, `PaymentNotFoundException`, `InventoryReservationNotFoundException` и др.) |
+| 409 Conflict | `DuplicateSkuException`, `DuplicateProductVariantException`, `DuplicateProductImageException`, `InsufficientStockException`, `EmailAlreadyExistsException`, `EmptyCartException`, `ProductUnavailableException`, `PaymentConflictException`, `RefundNotAllowedException`, `InventoryConflictException`, `DataIntegrityViolationException` (например, удаление товара с зависимостями) |
+| 502 Bad Gateway | `PaymentGatewayException` (ошибка платёжного провайдера; в prod также fail-closed `UnconfiguredPaymentGateway`) |
+| 500 Internal Server Error | Необработанные исключения (включая `CartCreationException`, `ImageStorageException`, инфраструктурные сбои) |
 
-> Важно: не все доменные исключения имеют обработчики. Например,
-> `EmailAlreadyExistsException` (дубликат email) и
-> `ProductVariantNotFoundException` (используется в `updateVariant`) попадают в
-> общий `handleUnexpectedException` → **500**, а не 409/404. Подробнее — в
-> [BACKEND_READINESS_REPORT.md](BACKEND_READINESS_REPORT.md).
+> Доменные конфликты (неактивный резерв, повторный consume, нарушение FK)
+> возвращают 409; ошибки валидации параметров/типов/дат — 400. Подробности —
+> в [checkout-payment.md](checkout-payment.md) и [TESTING.md](TESTING.md).
 
 ### Пагинация
 

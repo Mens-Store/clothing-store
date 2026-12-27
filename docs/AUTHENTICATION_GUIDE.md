@@ -213,4 +213,4 @@ BE -> FE: 401 "Authentication required"
 
 ## 8. Проверка тестами
 
-Запуск: `.\mvnw.cmd -o test "-Dtest=!MensClothingStoreApplicationTests"` → **130 тестов, 0 failures, 0 errors** (BUILD SUCCESS). `MensClothingStoreApplicationTests.contextLoads` исключён: для полного контекста нужны PostgreSQL и переменные окружения (`DEV_DB_*`, `JWT_SECRET` и др.). Auth-тесты покрывают refresh lifecycle, reuse/grace, logout, JWT validation, 401/403 и правила доступа; интеграционный тест с реальной БД не выполнялся.
+Запуск: `.\mvnw.cmd verify` → **355 тестов в 50 классах, 0 failures, 0 errors, 0 skipped** (BUILD SUCCESS). Полный контекст и интеграционные тесты работают через Testcontainers PostgreSQL/Redis с тестовым `JWT_SECRET` из `application-test.yml`. Auth-тесты покрывают refresh lifecycle, reuse/grace, logout, JWT validation, 401/403 и правила доступа; нормализация email при login проверяется отдельным тестом.

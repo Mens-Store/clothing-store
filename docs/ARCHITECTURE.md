@@ -207,17 +207,19 @@ flowchart TD
 | Flyway + `ddl-auto: validate` во всех профилях | Воспроизводимая схема на чистой БД | Схема меняется только SQL-миграциями `src/main/resources/db/migration` |
 | Pessimistic locks для inventory/refresh | Корректность при гонках | Ниже пропускная способность под конкуренцией |
 
-## 6. Известные архитектурные дефекты (подтверждены кодом)
+## 6. Известные ограничения (актуальное состояние)
 
-- `InventoryMovementSearchDao`: join/fetch по пути `variant.product`, которого
-  нет у `ProductVariant` (есть `productColor`). Это ломает
-  `GET /api/admin/inventory/movements`.
-- `InventoryMovementSearchDao`/`InventoryMapper`: часть ожиданий по связям не
-  совпадает с фактической моделью; подробности — в
-  [BACKEND_READINESS_REPORT.md](BACKEND_READINESS_REPORT.md).
-- `Order`: методы `addItem` и конструктор `OrderItem` закомментированы;
-  checkout-оркестрации нет.
-- Нет health-check/actuator и структурированного мониторинга.
+- `InventoryMovementSearchDao` и `InventoryMapper` используют цепочку
+  `variant.productColor.product`; `GET /api/admin/inventory/movements` работает.
+- `Order.addItem` и checkout-оркестрация реализованы (см.
+  [checkout-payment.md](checkout-payment.md)).
+- `costPrice` в `InventoryBalance` по-прежнему не задаётся через API каталога;
+  `SALE`-движение допускает `null`, а PROFIT-аналитика исключает такие строки.
+- Checkout/orders/payments/refunds реализованы; production-провайдер платежей
+  не подключён — в профиле `prod` активен `UnconfiguredPaymentGateway`
+  (fail-closed, `502` на платёжные операции).
+- `DeliveryPoint` остаётся сущностью/таблицей без API (требуется решение).
+- Actuator подключён только для `/actuator/health`; расширенного мониторинга/метрик нет.
 
 ## 7. Связанные документы
 

@@ -222,6 +222,7 @@ public class Order {
     public void markAsRefunded() {
         if (status != OrderStatus.PAID
                 && status != OrderStatus.PROCESSING
+                && status != OrderStatus.SHIPPED
                 && status != OrderStatus.DELIVERED) {
             throw new IllegalStateException("Order cannot be refunded");
         }

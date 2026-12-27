@@ -93,7 +93,7 @@ class ProductAnalyticsServiceTest {
                 .thenReturn(rows);
         when(analyticsDao.getTotalProfit(null, null))
                 .thenReturn(new BigDecimal("200.00"));
-        when(analyticsDao.countTopProducts(null, null)).thenReturn(6L);
+        when(analyticsDao.countProfitProducts(null, null)).thenReturn(6L);
         when(imageStorageService.getImageUrl("products/coat.jpg"))
                 .thenReturn("/uploads/products/coat.jpg");
 

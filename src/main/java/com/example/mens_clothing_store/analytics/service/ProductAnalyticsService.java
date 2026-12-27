@@ -96,9 +96,9 @@ public class ProductAnalyticsService {
             );
         }
 
-        long totalElements = analyticsDao.countTopProducts(
-                startDate, endDate
-        );
+        long totalElements = type == ProductAnalyticsType.PROFIT
+                ? analyticsDao.countProfitProducts(startDate, endDate)
+                : analyticsDao.countTopProducts(startDate, endDate);
 
         List<TopProductResponse> content = rows.stream()
                 .map(row -> mapToResponse(row, type, totalValue))
