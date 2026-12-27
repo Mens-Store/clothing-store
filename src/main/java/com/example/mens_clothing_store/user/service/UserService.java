@@ -103,14 +103,16 @@ public class UserService {
     @Transactional
     public AuthResponse login(UserLoginRequest request) {
 
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
-                        request.email(),
+                        email,
                         request.password()
                 )
         );
 
-        Users user = userRepository.findByEmail(authentication.getName())
+        Users user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
         return buildAuthResponse(user);

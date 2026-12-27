@@ -4,6 +4,12 @@ spring:
       ddl-auto: validate
     show-sql: false
 
+security:
+  jwt:
+    # Test-only key matching JwtTestSecrets.SECRET; never use outside tests.
+    secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQtaHMyNTYtMDEyMzQ1Njc4OWFiY2RlZi0wMDAx
+    expiration: PT1H
+
 app:
   cache:
     categories-ttl: PT30M

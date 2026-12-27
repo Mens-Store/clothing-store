@@ -184,6 +184,36 @@ class UserServiceTest {
     }
 
     @Test
+    void loginNormalizesEmailBeforeAuthentication() {
+        Users user = Users.register(EMAIL, "+79990000000", "encoded-password");
+        ReflectionTestUtils.setField(user, "id", 1L);
+
+        when(authenticationManager.authenticate(any()))
+                .thenReturn(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        EMAIL,
+                        null,
+                        java.util.List.of()
+                ));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(java.util.Optional.of(user));
+        when(jwtService.generateToken(EMAIL)).thenReturn("access-token");
+        when(refreshTokenService.issue(user)).thenReturn("refresh-token");
+
+        AuthResponse response = service.login(
+                new com.example.mens_clothing_store.user.dto.request.UserLoginRequest(
+                        "  " + EMAIL.toUpperCase(java.util.Locale.ROOT) + "  ",
+                        PASSWORD
+                )
+        );
+
+        ArgumentCaptor<org.springframework.security.core.Authentication> captor =
+                ArgumentCaptor.forClass(org.springframework.security.core.Authentication.class);
+        verify(authenticationManager).authenticate(captor.capture());
+        assertThat(captor.getValue().getName()).isEqualTo(EMAIL);
+        assertThat(response.user().email()).isEqualTo(EMAIL);
+        verify(userRepository).findByEmail(EMAIL);
+    }
+
+    @Test
     void unrelatedDataIntegrityViolationIsNotSwallowed() {
         when(userRepository.existsByEmail(EMAIL)).thenReturn(false);
         when(userRepository.saveAndFlush(any(Users.class)))
