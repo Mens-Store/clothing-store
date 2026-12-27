@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import(TestContainersConfiguration.class)
 class FlywayMigrationIntegrationTest {
 
-    private static final int EXPECTED_MIGRATIONS = 7;
+    private static final int EXPECTED_MIGRATIONS = 8;
 
     @Autowired
     private Flyway flyway;
@@ -69,6 +69,50 @@ class FlywayMigrationIntegrationTest {
                 assertThat(actualColumns.get(tableName))
                         .as("columns of table %s", tableName)
                         .containsExactlyInAnyOrderElementsOf(columns)
+        );
+    }
+
+    @Test
+    void integrityConstraintsAndForeignKeysArePresent() {
+        Set<String> constraints = new HashSet<>(jdbcTemplate.queryForList(
+                """
+                        SELECT conname
+                        FROM pg_constraint
+                        WHERE connamespace = current_schema()::regnamespace
+                        """,
+                String.class
+        ));
+
+        assertThat(constraints).contains(
+                "fk_inventory_movements_order",
+                "fk_inventory_reservations_order",
+                "chk_inventory_balances_stock_non_negative",
+                "chk_inventory_balances_reserved_within_stock",
+                "chk_inventory_movements_quantity_positive",
+                "chk_inventory_reservations_quantity_positive",
+                "chk_orders_total_amount_non_negative",
+                "chk_order_items_quantity_positive",
+                "chk_payments_amount_positive",
+                "chk_payments_refunded_within_amount",
+                "chk_refunds_amount_positive"
+        );
+
+        Set<String> indexes = new HashSet<>(jdbcTemplate.queryForList(
+                """
+                        SELECT indexname
+                        FROM pg_indexes
+                        WHERE schemaname = current_schema()
+                        """,
+                String.class
+        ));
+
+        assertThat(indexes).contains(
+                "idx_inventory_movements_variant_id",
+                "idx_inventory_movements_order_id",
+                "idx_inventory_reservations_order_id",
+                "idx_inventory_reservations_status_expires_at",
+                "idx_order_items_variant_id",
+                "idx_refunds_status"
         );
     }
 
