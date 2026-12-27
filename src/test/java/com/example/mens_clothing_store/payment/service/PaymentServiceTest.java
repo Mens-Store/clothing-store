@@ -851,6 +851,38 @@ class PaymentServiceTest {
     }
 
     @Test
+    void completeRefundFullMarksShippedOrderRefunded() {
+        Order order = orderWithItem("ORD-1");
+        order.markAsPaid();
+        order.startProcessing();
+        order.markAsShipped();
+        Payment payment = OrderTestData.payment(order, PAYMENT_ID, "key-1", "ext-1");
+        payment.markAsSucceeded();
+        payment.registerRefund(new BigDecimal("2000.00"), LocalDateTime.now());
+        Refund refund = new Refund(
+                payment,
+                new BigDecimal("2000.00"),
+                "RUB",
+                "ref-1"
+        );
+        ReflectionTestUtils.setField(refund, "id", REFUND_ID);
+
+        when(refundRepository.findById(REFUND_ID))
+                .thenReturn(Optional.of(refund));
+        when(refundRepository.findByIdForUpdate(REFUND_ID))
+                .thenReturn(Optional.of(refund));
+        when(paymentRepository.findByIdForUpdate(PAYMENT_ID))
+                .thenReturn(Optional.of(payment));
+        when(orderRepository.findByIdForUpdate(ORDER_ID))
+                .thenReturn(Optional.of(order));
+
+        service.completeRefund(REFUND_ID, "ext-refund-1");
+
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.REFUNDED);
+    }
+
+    @Test
     void completeRefundPartialKeepsOrderPaid() {
         Order order = orderWithItem("ORD-1");
         order.markAsPaid();

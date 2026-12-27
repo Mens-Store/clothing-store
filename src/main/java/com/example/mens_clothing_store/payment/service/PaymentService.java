@@ -297,6 +297,7 @@ public class PaymentService {
         if (payment.getStatus() == PaymentStatus.REFUNDED
                 && (order.getStatus() == OrderStatus.PAID
                 || order.getStatus() == OrderStatus.PROCESSING
+                || order.getStatus() == OrderStatus.SHIPPED
                 || order.getStatus() == OrderStatus.DELIVERED)) {
             order.markAsRefunded();
         }
@@ -365,6 +366,14 @@ public class PaymentService {
     public Optional<PaymentResponse> findLatestPayment(Long orderId) {
         return paymentRepository.findFirstByOrderIdOrderByIdDesc(orderId)
                 .map(paymentMapper::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> findPendingRefundIds() {
+        return refundRepository.findAllByStatus(RefundStatus.PENDING)
+                .stream()
+                .map(Refund::getId)
+                .toList();
     }
 
     @Transactional(readOnly = true)

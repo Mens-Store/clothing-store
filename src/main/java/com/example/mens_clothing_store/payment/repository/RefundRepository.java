@@ -1,6 +1,7 @@
 package com.example.mens_clothing_store.payment.repository;
 
 import com.example.mens_clothing_store.payment.model.Refund;
+import com.example.mens_clothing_store.payment.model.RefundStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -25,4 +26,6 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
     Optional<Refund> findByIdForUpdate(@Param("id") Long id);
 
     List<Refund> findAllByPaymentIdOrderByIdDesc(Long paymentId);
+
+    List<Refund> findAllByStatus(RefundStatus status);
 }
