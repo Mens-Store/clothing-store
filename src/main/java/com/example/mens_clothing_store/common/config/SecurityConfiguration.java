@@ -59,7 +59,7 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(request -> request
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/catalog/**", "/uploads/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/catalog/**", "/uploads/**", "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/api/admin/analytics/financial").hasRole(ADMIN_ROLE)
                         .requestMatchers(HttpMethod.GET, "/api/admin/analytics/top-products")
                         .hasAnyRole(MANAGER_ROLE, ADMIN_ROLE)
