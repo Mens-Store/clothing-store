@@ -20,7 +20,8 @@ Implemented / Planned / Not Implemented — в документации.
 | Spring Boot | 4.1.2 |
 | Spring MVC, Spring Data JPA / Hibernate, Spring Security | starter-зависимости |
 | PostgreSQL | основная БД |
-| Flyway | миграции схемы (`V1`–`V7`), Hibernate `ddl-auto: validate` во всех профилях |
+| Flyway | миграции схемы (`V1`–`V8`), Hibernate `ddl-auto: validate` во всех профилях |
+| Spring Boot Actuator | `/actuator/health` для Docker healthcheck |
 | Redis + Spring Cache | кэширование публичного каталога (Lettuce, JSON) |
 | JJWT | 0.12.6 |
 | Lombok | optional |
@@ -90,17 +91,20 @@ Implemented / Planned / Not Implemented — в документации.
 | Публичный каталог, карточка товара | Implemented |
 | Корзина | Implemented |
 | Админ-каталог: товары, варианты, изображения, словари (создание) | Implemented |
-| Склад: остатки, движения, резервы, scheduler | Partially Implemented (есть критические дефекты) |
-| Аналитика | Partially Implemented (зависит от продаж) |
-| Заказы / checkout | Implemented (API, платежи, возвраты) |
-| Платежи / доставка / возвраты | Partially Implemented (модели/enum, API нет) |
-| Redis-кэширование каталога, Docker Compose | Implemented |
-| Flyway-миграции (`V1`–`V7`), Hibernate `validate` | Implemented |
+| Склад: остатки, движения, резервы, scheduler | Implemented |
+| Аналитика | Implemented (SALES/PROFIT, REVENUE/GROSS_PROFIT) |
+| Заказы / checkout | Implemented (API, истечение неоплаченных заказов) |
+| Платежи / возвраты | Implemented (fake gateway в dev/test; в prod — fail-closed placeholder до подключения провайдера) |
+| Доставка | Partially Implemented (snapshot в заказе; API доставки/трекинга нет) |
+| Возвраты (`return_requests`) | Partially Implemented (entity/таблица; API нет) |
+| Redis-кэширование каталога, Docker Compose | Implemented (fallback в БД при ошибках Redis) |
+| Flyway-миграции (`V1`–`V8`), Hibernate `validate` | Implemented |
 | OpenAPI | Not Implemented |
 
-Известные критические дефекты и пробелы зафиксированы в
-[BACKEND_READINESS_REPORT.md](docs/BACKEND_READINESS_REPORT.md) и
-[API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md).
+Исторический снимок дефектов и актуальное примечание — в
+[BACKEND_READINESS_REPORT.md](docs/BACKEND_READINESS_REPORT.md); текущие
+контракты и ограничения — в [API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md),
+[checkout-payment.md](docs/checkout-payment.md) и [TESTING.md](docs/TESTING.md).
 
 ## Документация
 

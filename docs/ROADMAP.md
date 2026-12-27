@@ -10,25 +10,22 @@
 Подтверждено кодом и тестами:
 
 - модульный монолит Spring Boot 4.1.2 / Java 21;
-- работают: auth + JWT/refresh, публичный каталог, админ-каталог (создание
-  товара с изображениями и вариантами), словари (только создание), корзина,
-  склад (остатки, приход/списание/корректировка, резервы, scheduler),
-  аналитика (при наличии `SALE`-движений);
-- **не реализованы**: checkout/заказы, платежи, доставка, возвраты, профиль и
-  адреса, чтение словарей, обновление изображений товара;
-- **подтверждённые дефекты**, блокирующие корректный MVP:
-  1. `InventoryMovementSearchDao` — join по несуществующему `variant.product`;
-  2. `consumeReservation` требует `costPrice`, но API не позволяет его задать;
-  3. `login` не нормализует email;
-  4. `EmailAlreadyExistsException` → 500 вместо 409;
-  5. `ProductVariantNotFoundException` → 500 вместо 404;
-  6. `PUT /api/admin/products/{id}` игнорирует `active`;
-  7. URL изображений несогласован (`storageKey` vs `/uploads/...`);
-  8. `InventoryMapper` кладёт цвет в `productName` движения;
-  9. CI запускает `contextLoads` без PostgreSQL/env.
-- **инфраструктура**: настроены Redis, Testcontainers PostgreSQL/Redis, Docker
-  Compose, Flyway (`V1`–`V7`, `ddl-auto: validate`); нет OpenAPI/springdoc,
-  health-check/actuator, message broker, внешних интеграций.
+- работают: auth + JWT/refresh, публичный каталог, админ-каталог, словари,
+  корзина, склад (остатки, движения, резервы, scheduler), аналитика,
+  checkout/заказы, платежи и возвраты (fake gateway в dev/test; в prod —
+  fail-closed `UnconfiguredPaymentGateway`);
+- **не реализованы**: production-адаптер платёжного провайдера и webhook,
+  rate limiting/lockout, API возвратов (`return_requests`), профиль/адреса,
+  API `DeliveryPoint`, API атрибутов товара, обновление изображений товара;
+- **исправлено в рамках аудита**: join движений через `productColor.product`,
+  идемпотентный release/consume/expire, `SALE` с `null` costPrice,
+  нормализация email, 409/404-маппинги ошибок, `active` в update товара,
+  конфликты FK → 409, CHECK/FK/индексы V8, fallback кэша при ошибках Redis,
+  healthcheck/actuator и non-root Dockerfile;
+- **инфраструктура**: Redis, Testcontainers PostgreSQL/Redis, Docker Compose,
+  Flyway (`V1`–`V8`, `ddl-auto: validate`), Actuator `/actuator/health`;
+  нет OpenAPI/springdoc, message broker, внешних интеграций (кроме fake
+  платёжного шлюза для dev/test).
 
 Полный перечень дефектов — в [BACKEND_READINESS_REPORT.md](BACKEND_READINESS_REPORT.md),
 архитектурные границы — в [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -160,18 +157,21 @@ end-to-end состояния: каталог → корзина → оформ�
 
 - [x] Включить Flyway и создать полный набор миграций `V1`–`V7` для всех 26
   таблиц; черновые `V1`–`V3` заменены до включения Flyway.
+- [x] Миграция `V8`: CHECK/FK-ограничения (`NOT VALID`) и индексы на FK/статусы.
 - [x] Обеспечить воспроизводимый старт на пустой БД: `ddl-auto: validate` во
   всех профилях, проверка в `FlywayMigrationIntegrationTest` (PostgreSQL 17).
 - [x] Уникальные ограничения для `payments`/`refunds`, включая
   `payments.external_payment_id` и `idempotency_key`.
-- Остаётся добавить/проверить:
-  - FK для `inventory_movements.order_id` и `inventory_reservations.order_id`
-    (таблица `orders` уже есть; нужно согласовать с доменной моделью);
-  - `VARCHAR` для `inventory_movements.reason` (500) или ограничение DTO до 255;
-  - индексы на остальные FK-колонки и часто используемые фильтры;
-  - `CHECK`-ограничения (`quantity > 0`, `stock/reserved >= 0`, суммы >= 0);
-  - каскадное поведение/soft-delete для товаров, на которые ссылаются заказы.
-- Оформить `DeliveryPoint` API или удалить заготовку.
+- [x] FK для `inventory_movements.order_id` и `inventory_reservations.order_id`
+  (V8, `NOT VALID` для legacy-строк).
+- [x] `InventoryMovement.reason` ограничен 255 символами в Java.
+- [x] Индексы на остальные FK-колонки и часто используемые фильтры (V8).
+- [x] `CHECK`-ограничения (`quantity > 0`, `stock/reserved >= 0`, суммы >= 0) (V8).
+- [x] `DELETE /api/admin/products/{id}` при зависимостях возвращает 409
+  (`DataIntegrityViolationException` в `GlobalExceptionHandler`); каскадное
+  удаление намеренно не добавлено.
+- Остаётся оформить `DeliveryPoint` API или удалить заготовку (требуется
+  продуктовое решение); soft-delete товаров; API `costPrice`.
 
 ### 3.4 Инженерные практики
 
@@ -186,8 +186,10 @@ end-to-end состояния: каталог → корзина → оформ�
 
 ### 3.5 Критерии выхода из этапа 2
 
-- [ ] CI зелёный на чистом клоне, `contextLoads` проходит с PostgreSQL.
-- [ ] Все подтверждённые дефекты закрыты регрессионными тестами.
+- [x] CI зелёный на чистом клоне, `contextLoads` проходит с PostgreSQL/Redis
+  через Testcontainers.
+- [ ] Все подтверждённые дефекты закрыты регрессионными тестами (часть —
+  security/rate limiting, Redis-варианты, DeliveryPoint — требуют решения).
 - [x] Flyway поднимает схему с нуля; `validate` проходит во всех профилях.
 - [ ] Все endpoints покрыты контрактными тестами; ошибки и пагинация едины.
 - [ ] Есть измеримое покрытие и базовый статический анализ.
@@ -202,15 +204,18 @@ end-to-end состояния: каталог → корзина → оформ�
 
 ### 4.1 Платежи и возвраты
 
-- Идемпотентность создания платежа/возврата (idempotency key).
-- Webhook: проверка подписи, защита от replay, повторная доставка, хранение
-  сырых событий, dead-letter/ручной разбор.
-- Retry с backoff и таймаутами для исходящих вызовов провайдера.
-- Сверка (reconciliation) с провайдером: периодическая сверка статусов,
-  обработка потерянных webhook'ов.
-- Полноценные возвраты: `Refund`/суммы/частичные возвраты, связь
-  `ReturnRequest` → `Payment`, возврат на склад (`RETURN` movement).
-- Второй платёжный провайдер (если нужен бизнесу) через общий порт.
+- [x] Идемпотентность создания платежа/возврата (idempotency key).
+- [ ] Webhook: проверка подписи, защита от replay, повторная доставка, хранение
+  сырых событий, dead-letter/ручной разбор (заблокировано выбором провайдера).
+- [ ] Retry с backoff и таймаутами для исходящих вызовов провайдера.
+- [x] Сверка (reconciliation) PENDING-возвратов: `RefundReconciliationScheduler`
+  повторяет идемпотентный вызов провайдера.
+- [ ] Полноценные возвраты: связь `ReturnRequest` → `Payment`, возврат на склад
+  (`RETURN` movement), API возвратов. Базовые частичные/полные возвраты по
+  платежу реализованы (включая `SHIPPED`).
+- [ ] Второй платёжный провайдер (если нужен бизнесу) через общий порт.
+- [ ] Реальный production-адаптер `PaymentGateway`; сейчас в `prod` активен
+  fail-closed `UnconfiguredPaymentGateway`.
 
 ### 4.2 Доставка
 
@@ -377,7 +382,7 @@ end-to-end состояния: каталог → корзина → оформ�
 | Этап | Фокус | Ключевые результаты | Статус |
 |---|---|---|---|
 | 1. MVP | End-to-end продажа | Исправлены P0, checkout, заказы, один платёжный провайдер, справочники, склад↔заказ | Planned |
-| 2. Качество | Контракты, тесты, схема | Testcontainers, полное покрытие endpoints, Flyway, CI с БД, OpenAPI | Planned |
+| 2. Качество | Контракты, тесты, схема | Testcontainers, Flyway V1–V8, CI с БД, интеграционные тесты склада/checkout/refund; остаётся OpenAPI и полное покрытие endpoints | In Progress |
 | 3. Надёжность | Сбои и нагрузка | Идемпотентность, reconciliation, доставка, наблюдаемость, безопасность, нагрузочные тесты | Planned |
 | 4. Эволюция | Границы и масштабирование | Модульные контракты, обоснованное выделение сервисов, Redis по показаниям | Planned |
 

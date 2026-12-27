@@ -22,7 +22,7 @@
 |---|---|---|
 | `src/main/resources/application.yml` | да | Общие настройки: Flyway (`db/migration`), Hibernate `validate`, JWT, refresh, Redis, TTL кэша |
 | `src/main/resources/application-dev.yml` | да | Локальная БД (`DEV_DB_*`), `ddl-auto: validate`, upload-dir, multipart |
-| `src/main/resources/application-prod.yml` | да | Prod-БД (`DB_*`), `ddl-auto: validate`, Flyway `enabled: true` |
+| `src/main/resources/application-prod.yml` | да | Prod-БД (`DB_*`), `ddl-auto: validate`, Flyway `enabled: true`, upload-dir из `APP_STORAGE_UPLOAD_DIR` |
 | `src/test/resources/application-test.yml` | да | Test-профиль: `ddl-auto: validate`, TTL кэша, upload-dir |
 | `docker-compose.yml` | да | PostgreSQL + Redis для локальной разработки |
 | `.env.example` | да | Образец локальных env-переменных (без секретов) |
@@ -52,7 +52,7 @@ spring:
 
 security:
   jwt:
-    secret: ${JWT_SECRET:dGVzdC1zZWNyZXQta2V5LWZvci1qd3QtdGVzdHMtMzItYnl0ZXM=}
+    secret: ${JWT_SECRET:}   # значения по умолчанию нет: пустой секрет отклоняется при старте
     expiration: ${JWT_EXPIRATION:PT15M}
   refresh-token:
     expiration: ${REFRESH_TOKEN_EXPIRATION:P30D}
@@ -119,17 +119,24 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+
+app:
+  storage:
+    upload-dir: ${APP_STORAGE_UPLOAD_DIR}
 ```
 
 Особенности prod-профиля:
 - `ddl-auto: validate` — Hibernate только проверяет схему.
 - Flyway подключён (`spring-boot-starter-flyway`, `flyway-database-postgresql`),
-  `spring.flyway.enabled=true`; при старте применяются `V1`–`V7` из
+  `spring.flyway.enabled=true`; при старте применяются `V1`–`V8` из
   `classpath:db/migration` до проверки схемы Hibernate.
-- `app.storage.upload-dir` не задан в `application-prod.yml`, хотя
-  `ImageStorageService` требует `@Value("${app.storage.upload-dir}")` без
-  значения по умолчанию. Без переменной `APP_STORAGE_UPLOAD_DIR` контекст в
-  prod-профиле не стартует.
+- `app.storage.upload-dir` берётся из `APP_STORAGE_UPLOAD_DIR` (без значения
+  по умолчанию; в образе задано `/app/uploads`).
+- `spring-boot-starter-actuator` подключён, `GET /actuator/health` и
+  `/actuator/health/**` открыты в `SecurityConfiguration` для healthcheck.
+- В профиле `prod` активен `UnconfiguredPaymentGateway` (fail-closed):
+  контекст стартует, но любые платёжные операции возвращают `502`, пока не
+  подключён реальный провайдер (см. `checkout-payment.md`).
 
 ## 3. Переменные окружения
 
@@ -166,18 +173,17 @@ spring:
 
 | Параметр | `dev` | `prod` |
 |---|---|---|
-| Активен по умолчанию | да (`spring.profiles.active: dev`) | нет, задаётся `SPRING_PROFILES_ACTIVE=prod` |
+| Активен по умолчанию | нет, задаётся `SPRING_PROFILES_ACTIVE=dev` | нет, задаётся `SPRING_PROFILES_ACTIVE=prod` (в образе) |
 | `ddl-auto` | `validate` | `validate` |
 | `show-sql` | `true` | `false` |
 | Multipart | 10 MB / 100 MB | не задано (дефолты Spring Boot) |
-| Upload-dir | `./uploads` | не задано → нужна env |
+| Upload-dir | `./uploads` | `${APP_STORAGE_UPLOAD_DIR}` (в образе `/app/uploads`) |
 | Flyway | `enabled: true` (из `application.yml`) | `enabled: true` |
-| Security | одинаково | одинаково |
+| Security | одинаково (плюс `/actuator/health` разрешён) | одинаково (плюс `/actuator/health` разрешён) |
 
-> В `Dockerfile` профиль **не задаётся**. Контейнер без `SPRING_PROFILES_ACTIVE`
-> стартует в профиле `dev` (из `application.yml`) и пытается использовать
-> `DEV_DB_*` и `ddl-auto: validate`. Для production-образа нужно явно задать
-> `SPRING_PROFILES_ACTIVE=prod`.
+> В `Dockerfile` задано `SPRING_PROFILES_ACTIVE=prod` и
+> `APP_STORAGE_UPLOAD_DIR=/app/uploads`, поэтому контейнер стартует в
+> production-профиле.
 
 ## 5. Локальный запуск
 
@@ -202,8 +208,8 @@ spring:
    ```powershell
    .\mvnw.cmd spring-boot:run
    ```
-   При старте Flyway применит миграции к БД (на чистой БД создаст все 26
-   таблиц), затем Hibernate проверит схему (`validate`).
+   При старте Flyway применит миграции `V1`–`V8` к БД (на чистой БД создаст все
+   26 таблиц), затем Hibernate проверит схему (`validate`).
 4. Приложение слушает порт `8080` (Spring Boot default).
 5. Каталог загрузок `./uploads` создаётся автоматически при старте
    `ImageStorageService`.
@@ -244,27 +250,35 @@ COPY src ./src
 RUN mvn clean package -DskipTests
 
 FROM eclipse-temurin:21-jre
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system app \
+    && useradd --system --gid app --home-dir /app app
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
+RUN mkdir -p /app/uploads && chown -R app:app /app
+ENV SPRING_PROFILES_ACTIVE=prod \
+    APP_STORAGE_UPLOAD_DIR=/app/uploads
+USER app
+VOLUME ["/app/uploads"]
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
+    CMD curl -fsS http://localhost:8080/actuator/health || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
-Фактические особенности и пробелы:
+Фактические особенности:
 
 | # | Замечание |
 |---|---|
-| DF1 | Тесты в образе не запускаются (`-DskipTests`) |
-| DF2 | Нет `USER` — контейнер работает от root |
-| DF3 | Нет `HEALTHCHECK` |
-| DF4 | `SPRING_PROFILES_ACTIVE` не задан → по умолчанию `dev` |
-| DF5 | Нет тома для `/app/uploads` (изображения теряются при пересоздании контейнера) |
-| DF6 | `.dockerignore` есть, но не исключает `target/` |
-| DF7 | `docker-compose.yml` поднимает только PostgreSQL и Redis; приложение запускается на хосте |
-
-Рекомендуемые доработки образа: задать `ENV SPRING_PROFILES_ACTIVE=prod`,
-`ENV APP_STORAGE_UPLOAD_DIR=/app/uploads`, создать non-root пользователя,
-добавить volume и healthcheck.
+| DF1 | Тесты в образе не запускаются (`-DskipTests`); они выполняются в CI |
+| DF2 | Контейнер работает от non-root пользователя `app` |
+| DF3 | `HEALTHCHECK` обращается к `/actuator/health` (actuator + curl в образе) |
+| DF4 | `SPRING_PROFILES_ACTIVE=prod` задан в образе |
+| DF5 | `/app/uploads` объявлен volume; для персистентности подключите внешний volume |
+| DF6 | `.dockerignore` исключает `target/`, `uploads/`, `.env`, IDE-файлы |
+| DF7 | `docker-compose.yml` поднимает только PostgreSQL и Redis; приложение запускается на хосте или отдельным контейнером |
 
 ### 6.1 `docker-compose.yml`
 
@@ -310,26 +324,27 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
       памяти/доступности
 - [ ] Задан `JWT_SECRET` (Base64, ≥ 256 бит), не хранится в репозитории
 - [ ] Задан `APP_STORAGE_UPLOAD_DIR` и примонтирован постоянный volume
-- [ ] Проверено, что Flyway применяет `V1`–`V7` на пустой БД и Hibernate
+- [ ] Проверено, что Flyway применяет `V1`–`V8` на пустой БД и Hibernate
       `validate` проходит; перед деплоем с существующими данными проверена
       история `flyway_schema_history` и сделан бэкап
 - [ ] CORS origins вынесены из кода под production-домен
 - [ ] HTTPS терминируется на reverse proxy / ingress
 - [ ] Настроены лимиты multipart и прокси (≥ 100 MB или меньше)
-- [ ] Health-check/actuator (сейчас отсутствует) — добавить или настроить внешний
+- [ ] Health-check настроен на `/actuator/health` (Docker `HEALTHCHECK` или
+      внешний мониторинг)
+- [ ] Подключён реальный `PaymentGateway` для prod (до этого платежи
+      возвращают `502` через `UnconfiguredPaymentGateway`)
 - [ ] Бэкапы PostgreSQL
 - [ ] Секреты платёжных провайдеров (когда появятся) — только через секреты
-- [ ] Проверено, что `Dockerfile` не запускает образ в `dev`-профиле
+- [ ] Проверено, что образ запускается с `SPRING_PROFILES_ACTIVE=prod`
 
 ## 9. Известные проблемы развёртывания
 
 | Код | Проблема | Влияние |
 |---|---|---|
-| DEP5 | `APP_STORAGE_UPLOAD_DIR` не задан в prod-профиле | Контекст не стартует без env |
-| DEP6 | Dockerfile не задаёт prod-профиль | Контейнер работает как dev |
-| DEP8 | Нет health-check | Нет автоматического контроля живости |
-| DEP9 | CORS захардкожен | Production-домен заблокирован |
-| DEP10 | Изображения на локальной ФС | Нет масштабирования/персистентности без volume |
+| DEP9 | CORS захардкожен | Production-домен нужно добавить в конфигурацию (требует решения) |
+| DEP10 | Изображения на локальной ФС | Для персистентности/масштабирования нужен внешний volume или object storage |
+| DEP11 | Нет реального платёжного провайдера в prod | `UnconfiguredPaymentGateway` намеренно возвращает `502` на платёжные операции |
 
 ## 10. Матрица статусов
 
@@ -337,12 +352,12 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 |---|---|
 | Профили dev/prod | Implemented |
 | Переменные окружения | Implemented |
-| Multi-stage Dockerfile | Implemented (с пробелами) |
+| Multi-stage Dockerfile | Implemented (non-root, volume, healthcheck) |
 | GitHub Actions CI | Implemented (Testcontainers PostgreSQL/Redis) |
 | Docker Compose (PostgreSQL + Redis) | Implemented |
 | Redis-кэширование каталога | Implemented |
-| Flyway-миграции | Implemented (`V1`–`V7`, `ddl-auto: validate` во всех профилях) |
-| Health-check / Actuator | Not Implemented |
+| Flyway-миграции | Implemented (`V1`–`V8`, `ddl-auto: validate` во всех профилях) |
+| Health-check / Actuator | Implemented (`/actuator/health`) |
 | Конфигурируемый CORS | Not Implemented |
 
 ## 11. Связанные документы

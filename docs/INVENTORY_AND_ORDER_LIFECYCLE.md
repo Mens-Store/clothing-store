@@ -177,16 +177,16 @@ purchase-time snapshot, чтобы заказ не зависел от буду�
 ### Важные несоответствия модели заказа
 
 - `Order` ссылается на `ProductVariant`, но `OrderItem` не имеет
-  `@ManyToOne` на `Product`; productName хранится строкой — это ок для snapshot.
-- `Order.confirm()` не переводит в отдельный статус и фактически ничего не
-  делает.
-- Нет полей адреса/контактов в `Order` (в `Delivery` есть `recipientName`,
-  `recipientPhone`, адрес; в `OrderResponse` — `customerName`, `customerPhone`,
-  `deliveryAddress`, которых нет в `Order`). Контракт ответа не соответствует
-  модели.
+  `@ManyToOne` на `Product`; productName хранится строкой — это корректный
+  purchase-time snapshot.
+- `Order` и `OrderResponse` согласованы: контакты/адрес берутся из связанного
+  `Delivery`, статусы управляются методами `Order` (`markAsPaid`,
+  `startProcessing`, `markAsShipped`, `markAsDelivered`, `markAsRefunded`,
+  `cancel`).
 - `orders`, `order_items`, `deliveries`, `payments`, `refunds` и таблицы
-  возвратов создаются миграциями `V5`–`V7`; `inventory_movements.order_id` и
-  `inventory_reservations.order_id` всё ещё остаются `Long` без FK.
+  возвратов создаются миграциями `V5`–`V7`; `V8` добавляет FK
+  `inventory_movements.order_id` и `inventory_reservations.order_id` →
+  `orders.id` (а также CHECK-ограничения и индексы).
 
 ## 5. Конкуренция и блокировки
 
@@ -212,28 +212,30 @@ purchase-time snapshot, чтобы заказ не зависел от буду�
 |---|---|
 | Приход/списание/корректировка/порог | Implemented |
 | Движения: запись | Implemented |
-| Движения: чтение (`GET /movements`) | Broken (join `variant.product`; плюс `InventoryMapper` кладёт цвет в `productName`) |
-| Резервация: создание/список/release | Implemented |
-| Резервация: consume | Partially Implemented (нет `costPrice` API) |
+| Движения: чтение (`GET /movements`) | Implemented (join через `variant.productColor.product`, корректный `productName`) |
+| Резервация: создание/список/release | Implemented (release идемпотентен для не-ACTIVE) |
+| Резервация: consume | Implemented (`SALE`-движение допускает `null` costPrice; конфликты → 409) |
 | Автоистечение резервов | Implemented (scheduler 60 с) |
-| Заказ: доменная модель и переходы | Partially Implemented (entity only) |
-| Checkout / связь с корзиной и складом | Not Implemented |
-| Отмена заказа с освобождением резерва | Not Implemented |
-| Миграции таблиц | Implemented (`V1`–`V7` для всех таблиц; `ddl-auto: validate`) |
+| Заказ: доменная модель и переходы | Implemented |
+| Checkout / связь с корзиной и складом | Implemented |
+| Отмена заказа с освобождением резерва | Implemented (expiration и release идемпотентны) |
+| Миграции таблиц | Implemented (`V1`–`V8` для всех таблиц; `ddl-auto: validate`) |
 
 ## 7. Рекомендации (кратко)
 
-1. Исправить `InventoryMovementSearchDao`: заменить `variant.join("product")` на
-   `variant.join("productColor").join("product")`.
-2. Исправить `InventoryMapper.toMovementResponse`: использовать
+1. (Сделано) `InventoryMovementSearchDao` использует
+   `variant.productColor.product`.
+2. (Сделано) `InventoryMapper.toMovementResponse` берёт
    `variant.getProductColor().getProduct().getName()` для `productName`.
-3. Добавить API установки `costPrice` (например,PATCH balance) или передавать
-   себестоимость в `receive`/`adjustment` и хранить в балансе.
-4. Добавить обработчики для `IllegalStateException`/`ProductVariantNotFoundException`
-   и идемпотентность `consume`/`release`.
-5. Реализовать checkout: создать заказ и резервы в одной транзакции.
-6. Добавить FK `order_id` (или проверку существования заказа) отдельной
-   миграцией после согласования доменной связи с `Order`.
+3. Открыто: API установки `costPrice` (PATCH balance или передача себестоимости
+   в `receive`/`adjustment`) — требуется продуктовое решение.
+4. (Сделано) Конфликты статусов резерва маппятся в 409 через
+   `InventoryConflictException`; `release` идемпотентен, `consume` проверяет
+   активность резерва.
+5. (Сделано) Checkout создаёт заказ, резервы и платёж; интеграционные тесты
+   покрывают reserve/consume/release/expire, гонки и checkout/refund.
+6. (Сделано) FK `order_id` добавлены миграцией `V8` (`NOT VALID` для
+   legacy-строк).
 
 ## 8. Связанные документы
 

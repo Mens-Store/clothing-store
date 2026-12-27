@@ -12,12 +12,12 @@
 | Mocking | Mockito (`@ExtendWith(MockitoExtension.class)`, `@MockitoBean`) |
 | Assertions | AssertJ |
 | Веб-слой | Spring `@WebMvcTest` + `MockMvc` |
-| Полный контекст | `@SpringBootTest` — `MensClothingStoreApplicationTests`, `FlywayMigrationIntegrationTest`, `CatalogRedisCacheIntegrationTest` |
+| Полный контекст | `@SpringBootTest` — `MensClothingStoreApplicationTests`, `FlywayMigrationIntegrationTest`, `CatalogRedisCacheIntegrationTest`, `CatalogCacheFailureIntegrationTest`, `InventoryReservationIntegrationTest`, `CheckoutPaymentIntegrationTest` |
 | Интеграционные тесты с БД/Redis | Testcontainers PostgreSQL + Redis через `TestContainersConfiguration` |
 | Тестовый профиль | `src/test/resources/application-test.yml`, `@ActiveProfiles("test")` |
-| Тестовых классов | 43 |
-| Выполнено тестов | **321** |
-| Результат полного прогона | 321 passed, 0 failures, 0 errors, 0 skipped |
+| Тестовых классов | 50 |
+| Выполнено тестов | **355** |
+| Результат полного прогона | 355 passed, 0 failures, 0 errors, 0 skipped |
 | Команда полного прогона | `.\mvnw.cmd verify` (нужен Docker для Testcontainers) |
 
 ## 2. Состав тестов
@@ -31,16 +31,19 @@
 | Каталог и словари | `CatalogReferenceControllerTest`, `CatalogReferenceServiceTest`, `CatalogProductServiceTest`, `ProductServiceTest`, `ProductVariantControllerTest`, `ProductMapperTest` | Маппинг DTO, валидация, создание/обновление товара, публикация событий кэша, ключ каталога и восстановление `Page` |
 | Redis-кэш (unit) | `CatalogCacheKeyTest`, `CatalogCacheReaderTest`, `CatalogCacheInvalidatorTest`, `CatalogCacheEventListenerTest`, `LoggingCacheErrorHandlerTest` | Формат и нормализация ключей, маппинг строк DAO, очистка кэшей, маршрутизация событий, безопасная обработка ошибок Redis |
 | Заказы и checkout | `OrderTest`, `CheckoutServiceTest`, `CheckoutControllerTest`, `OrderControllerTest`, `AdminOrderControllerTest`, `OrderServiceTest`, `OrderExpirationServiceTest`, `OrderExpirationSchedulerTest` | Расчёт заказа, идемпотентность checkout, статусы, отмена/истечение, доступ ролей |
-| Платежи и возвраты | `PaymentServiceTest`, `PaymentFlowServiceTest`, `RefundServiceTest`, `FakePaymentGatewayTest`, `DevPaymentControllerTest` | Платёжный поток, идемпотентность, возвраты, fake gateway |
-| Склад и аналитика | `InventoryMovementSearchDaoTest`, `InventoryMapperTest`, `ProductAnalyticsServiceTest` | Маппинг движений/остатков, выборки аналитики |
-| Общее | `GlobalExceptionHandlerTest` | Контракт ошибок 404/500 и обработка исключений |
+| Платежи и возвраты | `PaymentServiceTest`, `PaymentFlowServiceTest`, `RefundServiceTest`, `RefundReconciliationSchedulerTest`, `FakePaymentGatewayTest`, `UnconfiguredPaymentGatewayTest`, `DevPaymentControllerTest` | Платёжный поток, идемпотентность, возвраты, reconciliation PENDING-возвратов, fake gateway и fail-closed prod placeholder |
+| Склад и аналитика | `InventoryMovementSearchDaoTest`, `InventoryMapperTest`, `InventoryMovementTest`, `InventoryReservationServiceTest`, `ProductAnalyticsServiceTest` | Маппинг движений/остатков, инварианты движения, release/consume/expire-конфликты, выборки аналитики |
+| Общее | `GlobalExceptionHandlerTest` | Контракт ошибок 400/404/409/502/500 и обработка исключений |
 
 ### 2.2 Интеграционные тесты (Testcontainers)
 
 | Класс | Тестов | Что проверяет |
 |---|---|---|
-| `FlywayMigrationIntegrationTest` | 2 | Применение `V1`–`V7` Flyway на чистой PostgreSQL 17, статус `SUCCESS`, Hibernate `validate`, точный набор 26 таблиц и их колонок; повторный `migrate()` на уже созданной схеме — no-op (0 новых миграций) |
+| `FlywayMigrationIntegrationTest` | 3 | Применение `V1`–`V8` Flyway на чистой PostgreSQL 17, статус `SUCCESS`, Hibernate `validate`, точный набор 26 таблиц и их колонок, наличие CHECK/FK-ограничений и индексов V8; повторный `migrate()` на уже созданной схеме — no-op (0 новых миграций) |
 | `CatalogRedisCacheIntegrationTest` | 9 | Cache miss → БД, затем hit из Redis без запроса в БД; разные ключи для фильтров/пагинации/сортировки и нормализация цен; разные TTL для `categories` и `catalogProducts`; инвалидация после создания категории, create/update/delete товара, изменения варианта и смены default-варианта; JSON-сериализация без `@class`; поддержка Java Time |
+| `CatalogCacheFailureIntegrationTest` | 2 | При исключениях Redis чтение каталога падает обратно в БД, а write-операции и инвалидация кэша не ломают бизнес-операцию |
+| `InventoryReservationIntegrationTest` | 6 | Резервирование → consume со списанием остатка и `SALE`-движением; идемпотентный release; expire и конфликт consume/повторного release; истечение заказа после уже истёкшего резерва; конкурентное резервирование без oversell (pessimistic lock); отказ БД на отрицательный остаток и висячую ссылку `order_id` |
+| `CheckoutPaymentIntegrationTest` | 4 | Полный checkout → payment SUCCEEDED → reservation CONSUMED + SALE → PROFIT-аналитика → полный refund (включая повтор с тем же ключом и 409 при удалении товара с зависимостями); идемпотентный checkout; возврат заказа в статусе `SHIPPED`; истечение заказа и late-capture с автоматическим возвратом |
 | `MensClothingStoreApplicationTests` | 1 | `contextLoads`: загрузка полного контекста с PostgreSQL и Redis в Testcontainers |
 
 Тестовый профиль `test` автоматически поднимает контейнеры PostgreSQL 17 и
@@ -82,11 +85,16 @@ Redis/PostgreSQL не используются. Тесты кэша изолир
 ### 3.4 Заказы, checkout, платежи, возвраты
 
 - Unit- и web-slice-тесты потоков checkout, оплаты, возвратов и истечения
-  заказов; реальные транзакции БД в этих тестах не участвуют (моки/срезы).
+  заказов.
+- Интеграционные тесты на реальных PostgreSQL/Redis (Testcontainers):
+  checkout → payment → reservation/consume → PROFIT-аналитика → полный refund;
+  идемпотентность checkout и refund; возврат заказа в `SHIPPED`; истечение
+  заказа и late-capture; reserve/consume/release/expire и конкурентное
+  резервирование без oversell; отказы БД-ограничений.
 
 ### 3.5 Flyway и схема БД
 
-- На чистой PostgreSQL 17 (Testcontainers) применяются все 7 миграций `V1`–`V7`.
+- На чистой PostgreSQL 17 (Testcontainers) применяются все 8 миграций `V1`–`V8`.
 - Hibernate с `ddl-auto: validate` подтверждает соответствие маппинга сущностей
   созданной схеме при старте контекста.
 - Проверяется точный список таблиц (26 таблиц приложения + `flyway_schema_history`)
@@ -98,11 +106,11 @@ Redis/PostgreSQL не используются. Тесты кэша изолир
 
 | Область | Статус покрытия | Комментарий |
 |---|---|---|
-| `inventory` | Частично | Есть unit-тесты DAO/маппера; нет интеграционных тестов reserve/consume/release/expire и конкурентности |
-| `analytics` | Частично | Есть unit-тест сервиса; native SQL на реальной БД не проверяется |
-| JPA-маппинг и схема БД | Частично | Flyway-миграции, точный набор таблиц/колонок и Hibernate `validate` проверяются на PostgreSQL; нет `@DataJpaTest`/repository-тестов ограничений, каскадов и блокировок |
-| Транзакции и блокировки | Частично | `RefreshTokenServiceTest` проверяет только аннотацию `@Lock`; реальная конкурентность в PostgreSQL не проверялась |
-| Недоступность Redis | Unit-уровень | `LoggingCacheErrorHandlerTest` и `CatalogCacheInvalidatorTest` проверяют проглатывание ошибок; отдельный интеграционный сценарий с остановленным Redis не добавлен |
+| `inventory` | Покрыто | Unit-тесты + интеграционные reserve/consume/release/expire, гонка резервирования и DB constraints |
+| `analytics` | Частично | Unit-тест сервиса + интеграционная проверка PROFIT/SALES на реальных данных checkout; отдельные SQL-тесты всех фильтров не выделены |
+| JPA-маппинг и схема БД | Покрыто | Flyway V1–V8, точный набор таблиц/колонок, Hibernate `validate`, наличие V8 constraints/indexes, отказ FK/CHECK на реальной PostgreSQL |
+| Транзакции и блокировки | Частично | Конкурентное резервирование и pessimistic lock проверены; конкурентные refresh/checkout-гонки отдельными тестами не выделены |
+| Недоступность Redis | Покрыто | Unit-тесты error handler + интеграционный fallback при исключениях Redis (`CatalogCacheFailureIntegrationTest`) |
 | Валидация DTO | Частично | Валидация cart quantity и части каталога проверяется; остальные DTO — нет |
 | Покрытие кода (JaCoCo) | Не настроено | В `pom.xml` нет плагина покрытия; процент неизвестен |
 
@@ -116,7 +124,7 @@ Redis/PostgreSQL не используются. Тесты кэша изолир
 
 - Нужен запущенный Docker: Testcontainers сам поднимает PostgreSQL 17 и Redis 7.
 - Не требует внешней БД, production Redis или production-секретов.
-- Результат последнего прогона: **321 tests, 0 failures, 0 errors, 0 skipped**.
+- Результат последнего прогона: **355 tests, 0 failures, 0 errors, 0 skipped**.
 - Отчёты: `target/surefire-reports/*.txt`.
 
 ### 5.2 Только Flyway-интеграция
@@ -157,13 +165,14 @@ Testcontainers-интеграцию, запускаются без отключ�
 
 ### Слабые стороны и риски
 
-1. **Нет интеграционных тестов склада** — reserve/consume/release/expire и
-   конкурентные сценарии не защищены.
-2. **Нет полноценных JPA/repository-тестов** — Flyway/`validate` покрывают
-   структуру схемы, но unique/FK/каскады и pessimistic lock на реальной БД
-   проверяются ограниченно.
-3. **Недоступность Redis проверяется на unit-уровне** — отдельный интеграционный
-   тест с остановленным Redis можно добавить при развитии кэша.
+1. **Конкурентные сценарии покрыты частично** — гонка резервирования
+   проверена; конкурентные refresh rotation и checkout отдельными
+   интеграционными тестами не выделены.
+2. **Нет полного набора JPA/repository-тестов** — Flyway/`validate`, V8
+   constraints и ключевые FK/CHECK проверяются на PostgreSQL; остальные
+   каскады и pessimistic lock покрыты точечно.
+3. **Недоступность Redis проверяется через подменённый CacheManager** —
+   сценарий с реально остановленным контейнером Redis не добавлен.
 4. **Нет проверки контракта всех endpoints** — frontend-контракт (`Page` vs
    `PagedModel`, URL изображений) зафиксирован не полностью.
 5. **Нет JaCoCo/coverage gate** — измеримость покрытия отсутствует.
@@ -172,11 +181,9 @@ Testcontainers-интеграцию, запускаются без отключ�
 
 | Приоритет | Что добавить | Зачем |
 |---|---|---|
-| P0 | Интеграционные тесты reserve/consume/release/expire и конкурентности | Инварианты остатков |
-| P0 | Тесты на `EmailAlreadyExistsException` → 409 и `ProductVariantNotFoundException` → 404 | Контракт ошибок |
-| P1 | `@DataJpaTest` + repository-тесты ограничений/каскадов и блокировок | Проверка FK, unique и pessimistic lock на реальной БД |
+| P1 | `@DataJpaTest` + repository-тесты остальных ограничений/каскадов | Проверка FK, unique и pessimistic lock на реальной БД |
 | P1 | Контрактные `@WebMvcTest` для оставшихся catalog/admin/inventory/analytics endpoints | Полное покрытие API |
-| P1 | Интеграционный тест поведения при недоступном Redis | Проверка fallback на реальном соединении |
+| P1 | Интеграционный тест с реально остановленным Redis | Проверка fallback на реальном соединении |
 | P2 | JaCoCo + минимальный порог по критичным пакетам | Измеримость покрытия |
 | P2 | Конкурентные тесты refresh rotation и checkout | Надёжность критичных сценариев |
 
@@ -191,7 +198,7 @@ Testcontainers-интеграцию, запускаются без отключ�
 | Интеграционные тесты с Testcontainers PostgreSQL + Redis | Implemented |
 | Тестовый профиль и изоляция от dev/prod | Implemented |
 | CI с Docker и полным `verify` | Implemented |
-| Интеграционные тесты склада/конкурентности | Not Implemented |
+| Интеграционные тесты склада/конкурентности/checkout/refund | Implemented |
 | JaCoCo / coverage gate | Not Implemented |
 
 ## 9. Связанные документы

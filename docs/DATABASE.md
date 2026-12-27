@@ -25,6 +25,7 @@
 | `V5__create_orders_and_delivery_tables.sql` | `orders`, `order_items`, `deliveries` |
 | `V6__create_payments_and_refunds_tables.sql` | `payments`, `refunds` |
 | `V7__create_return_tables.sql` | `return_requests`, `return_items` |
+| `V8__add_integrity_constraints_and_indexes.sql` | CHECK/FK-ограничения и индексы для существующих таблиц (`NOT VALID` для совместимости с legacy-данными; новые строки проверяются) |
 
 > Прежние черновые `V1`–`V3` были заменены до включения Flyway: история миграций
 > нигде не применялась (Flyway-зависимости были закомментированы, в `dev`
@@ -491,10 +492,10 @@ Unique: `uk_product_color_size (product_color_id, size_id)`.
 |---|---|---|
 | `id` | `BIGSERIAL` | PK |
 | `variant_id` | `BIGINT` | FK → `product_variants.id`, NOT NULL, UNIQUE (`uk_inventory_variant`) |
-| `stock_quantity` | `INTEGER` | NOT NULL, default `0` |
-| `reserved_quantity` | `INTEGER` | NOT NULL, default `0` |
-| `low_stock_threshold` | `INTEGER` | NOT NULL, default `3` |
-| `cost_price` | `NUMERIC(10,2)` | nullable, **нет API для установки** |
+| `stock_quantity` | `INTEGER` | NOT NULL, default `0`, CHECK ≥ 0 (V8) |
+| `reserved_quantity` | `INTEGER` | NOT NULL, default `0`, CHECK 0 ≤ reserved ≤ stock (V8) |
+| `low_stock_threshold` | `INTEGER` | NOT NULL, default `3`, CHECK ≥ 0 (V8) |
+| `cost_price` | `NUMERIC(10,2)` | nullable, CHECK ≥ 0 (V8), **нет API для установки** |
 | `version` | `BIGINT` | `@Version` |
 
 #### `inventory_movements`
@@ -504,23 +505,20 @@ Unique: `uk_product_color_size (product_color_id, size_id)`.
 | `variant_id` | `BIGINT` | FK → `product_variants.id`, NOT NULL |
 | `movement_type` | `VARCHAR(255)` | NOT NULL, enum `InventoryMovementType` |
 | `quantity` | `INTEGER` | NOT NULL |
-| `reason` | `VARCHAR(255)` | NOT NULL (в сущности валидируется ≤ 500 символов) |
-| `order_id` | `BIGINT` | nullable, **без FK** (просто `Long`) |
-| `sale_price` | `NUMERIC(10,2)` | nullable |
-| `cost_price` | `NUMERIC(10,2)` | nullable |
+| `reason` | `VARCHAR(255)` | NOT NULL (валидируется ≤ 255 символов) |
+| `order_id` | `BIGINT` | nullable, FK → `orders.id` (V8, `NOT VALID`) |
+| `sale_price` | `NUMERIC(10,2)` | nullable, CHECK ≥ 0 (V8) |
+| `cost_price` | `NUMERIC(10,2)` | nullable, CHECK ≥ 0 (V8) |
 | `created_at` | `TIMESTAMP` | NOT NULL |
-
-> Расхождение: `InventoryMovement` допускает `reason` до 500 символов, а колонка
-> по умолчанию — `VARCHAR(255)`. На длине 256–500 возможна ошибка БД.
 
 #### `inventory_reservations`
 | Колонка | Тип | Ограничения |
 |---|---|---|
 | `id` | `BIGSERIAL` | PK |
 | `variant_id` | `BIGINT` | FK → `product_variants.id`, NOT NULL |
-| `order_id` | `BIGINT` | NOT NULL, **без FK** |
-| `quantity` | `INTEGER` | NOT NULL |
-| `status` | `VARCHAR(255)` | NOT NULL, enum `ReservationStatus` |
+| `order_id` | `BIGINT` | NOT NULL, FK → `orders.id` (V8, `NOT VALID`) |
+| `quantity` | `INTEGER` | NOT NULL, CHECK > 0 (V8) |
+| `status` | `VARCHAR(255)` | NOT NULL, enum `ReservationStatus`, CHECK по значениям (V8) |
 | `expires_at` | `TIMESTAMP` | NOT NULL |
 | `created_at` | `TIMESTAMP` | NOT NULL |
 
@@ -759,10 +757,15 @@ Unique: `uk_orders_order_number (order_number)`,
 | `idx_refunds_payment_id` | `refunds` | `payment_id` |
 | `idx_deliveries_tracking_number` | `deliveries` | `tracking_number` |
 
-> Остальные FK-колонки (например, `cart_items.cart_id`,
-> `inventory_movements.variant_id`, `inventory_reservations.variant_id`) не имеют
-> явно объявленных индексов. PostgreSQL не создаёт индексы на FK автоматически —
-> стоит проверить план запросов под нагрузкой.
+Миграция `V8` добавляет индексы на оставшиеся FK-колонки и статусы:
+`inventory_movements(variant_id, order_id)`,
+`inventory_reservations(variant_id, order_id, status, expires_at)`,
+`order_items.variant_id`, `product_colors.color_id`, `products.category_id`,
+`product_variants.size_id`, `product_images(product_id, product_color_id)`,
+`product_attribute_values(product_id, attribute_id)`,
+`cart_items.variant_id`, `refunds.status`, `return_requests(order_id, user_id)`,
+`return_items.order_item_id`. PostgreSQL не создаёт индексы на FK
+автоматически, поэтому они объявлены явно.
 
 ### Поведение удаления (`ON DELETE`)
 
@@ -802,25 +805,25 @@ Unique: `uk_orders_order_number (order_number)`,
 
 | # | Проблема | Влияние |
 |---|---|---|
-| D1 | Удаление товара/варианта с зависимыми заказами, корзинами, движениями или резервами блокируется FK (без каскада) | `DELETE /api/admin/products/{id}` может падать с 500, если товар уже используется |
-| D2 | `inventory_movements.order_id` и `inventory_reservations.order_id` — `Long` без FK | Можно записать движение/резерв с несуществующим `order_id` |
-| D3 | `InventoryMovement.reason` до 500 символов в коде, `VARCHAR(255)` в БД | Возможна ошибка вставки на длине 256–500 |
-| D4 | Нет индексов на части FK (корзина, склад, `order_items.variant_id` и др.) | Потенциально медленные join'ы и каскадные проверки |
-| D5 | `DeliveryPoint` — таблица-справочник без API и данных | Сущность и таблица существуют, но не используются |
-| D6 | Нет `CHECK`-ограничений (`stock_quantity >= 0`, `quantity > 0` и т.п.) | Инварианты держатся только в Java-коде |
-| D7 | `orders`, `order_items`, `payments`, `deliveries`, `return_*` не используются API | Данные не наполняются через приложение |
+| D1 | Удаление товара/варианта с зависимыми заказами, корзинами, движениями или резервами блокируется FK (без каскада) | `DELETE /api/admin/products/{id}` возвращает 409 (`DataIntegrityViolationException` маппится в `GlobalExceptionHandler`) |
+| D2 | `inventory_movements.order_id` и `inventory_reservations.order_id` — FK на `orders.id` | Исправлено в V8 (`NOT VALID` для legacy-строк, новые строки проверяются) |
+| D3 | `InventoryMovement.reason` ограничен 255 символами в Java | Исправлено: доменная валидация совпадает с `VARCHAR(255)` |
+| D4 | Индексы на FK-колонках | Добавлены в V8 |
+| D5 | `DeliveryPoint` — таблица-справочник без API и данных | Остаётся открытым: нужна продуктовая decision (добавить API или удалить сущность/таблицу) |
+| D6 | `CHECK`-ограничения (`stock_quantity >= 0`, `quantity > 0`, суммы/статусы) | Добавлены в V8 (`NOT VALID` для legacy-строк, новые/изменённые строки проверяются) |
+| D7 | Возвраты (`return_requests`, `return_items`) не используются API | Таблицы/сущности есть, API не реализован |
 
 ## 8. Статус по данным
 
 | Область | Статус |
 |---|---|
 | Таблицы пользователей, каталога, корзины, inventory | Implemented (JPA + Flyway V1–V4) |
-| `orders`, `order_items`, `deliveries` | Partially Implemented (entity/enum, SQL V5; API — см. [checkout-payment.md](checkout-payment.md)) |
-| `payments`, `refunds` | Partially Implemented (entity/enum, SQL V6) |
-| `return_requests`, `return_items` | Partially Implemented (entity/enum, SQL V7) |
+| `orders`, `order_items`, `deliveries` | Implemented (entity/enum, SQL V5, checkout/orders API — см. [checkout-payment.md](checkout-payment.md)) |
+| `payments`, `refunds` | Implemented (entity/enum, SQL V6, payment/refund API) |
+| `return_requests`, `return_items` | Partially Implemented (entity/enum, SQL V7; API возвратов не реализован) |
 | `product_attributes`, `product_attribute_values` | Partially Implemented (entity + SQL V2, нет API) |
-| `delivery_point` | Not Implemented (таблица и entity без API) |
-| Flyway-миграции всех 26 таблиц | Implemented (V1–V7, `ddl-auto: validate`, проверка на Testcontainers PostgreSQL 17) |
+| `delivery_point` | Not Implemented (таблица и entity без API, требуется решение) |
+| Flyway-миграции всех 26 таблиц | Implemented (V1–V8, `ddl-auto: validate`, проверка на Testcontainers PostgreSQL 17) |
 
 ## 9. Связанные документы
 

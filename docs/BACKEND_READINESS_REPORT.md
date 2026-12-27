@@ -2,12 +2,22 @@
 
 Дата аудита: 2026-12-17. Ветка: `feature/cart`. Аудит **read-only**: исходный код не изменялся; созданы только документы в `docs/`. В рабочем дереве остаётся незакоммиченное изменение `src/main/java/com/example/mens_clothing_store/user/service/UserService.java` (не трогалось и учтено в отчёте).
 
-> **Актуальное примечание (2026-12-26):** разделы этого отчёта о Flyway и
-> миграциях (раздел 2 «БД/миграции», B20, матрица готовности, разделы 5–7)
-> отражают состояние на дату аудита. На текущий момент Flyway подключён,
-> миграции `V1`–`V7` покрывают все 26 таблиц, во всех профилях используется
-> `ddl-auto: validate`, а применение миграций и проверка схемы тестируются в
-> `FlywayMigrationIntegrationTest`. Остальные выводы аудита не пересматривались.
+> **Актуальное примечание (2026-12-27):** отчёт ниже — исторический снимок на
+> 2026-12-17; многие перечисленные дефекты и «не реализовано» уже закрыты.
+> Текущее состояние: Flyway `V1`–`V8` покрывает все 26 таблиц (`ddl-auto:
+> validate` во всех профилях, `FlywayMigrationIntegrationTest`), checkout /
+> orders / payments / refunds реализованы, `InventoryMovementSearchDao` и
+> `InventoryMapper` исправлены, `login` нормализует email, доменные конфликты
+> и FK-нарушения маппятся в 409/404, `SALE` допускает `null` costPrice,
+> `totalElements` для PROFIT считает только товары с известной себестоимостью,
+> Redis-кэш имеет fallback при ошибках, добавлены Actuator `/actuator/health`,
+> non-root Dockerfile и Testcontainers-тесты склада/checkout/refund.
+> Полный прогон: **355 тестов в 50 классах, 0 failures/errors**.
+> Остаются открытыми: production-платёжный провайдер/webhook (fail-closed
+> placeholder), rate limiting/lockout, отзыв access-токенов/HTTPS/CORS env,
+> API возвратов/профиля/адресов/`DeliveryPoint`/атрибутов, API `costPrice`,
+> OpenAPI, JaCoCo. Приведённые ниже разделы 3–8 не переписаны и отражают
+> состояние на дату первичного аудита.
 
 ## 1. Краткий вывод
 

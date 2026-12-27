@@ -26,7 +26,11 @@ Key classes:
 - `PaymentFlowService` - payment orchestration (create session, process a
   provider status update). No `@Transactional`.
 - `RefundService` - refund orchestration (reserve amount, call gateway, store
-  result). No `@Transactional`.
+  result, retry PENDING refunds with the same idempotency key). No
+  `@Transactional`.
+- `RefundReconciliationScheduler` - periodically calls
+  `RefundService.recoverPendingRefund(...)` for every `PENDING` refund
+  (`app.payment.refund-reconciliation-ms`, default 60s).
 - `PaymentService` - transactional payment/refund state transitions. Never
   calls a gateway.
 - `OrderExpirationService` / `OrderExpirationScheduler` - expire unpaid orders
@@ -118,8 +122,8 @@ in one service method.
 ```text
 PENDING_PAYMENT --(payment succeeded + reservations valid)--> PAID
 PENDING_PAYMENT --(expiry / failure / late capture conflict)--> CANCELLED
-PAID --> PROCESSING --> SHIPPED --> DELIVERED --> REFUNDED (full refund)
-PAID / PROCESSING / DELIVERED --(full refund)--> REFUNDED
+PAID --> PROCESSING --> SHIPPED --> DELIVERED
+PAID / PROCESSING / SHIPPED / DELIVERED --(full refund)--> REFUNDED
 ```
 
 A late capture on a `CANCELLED` order does not change the order status back:
@@ -129,7 +133,7 @@ Transitions are enforced by rich methods on `Order`:
 
 - `markAsPaid()` only from `PENDING_PAYMENT` and only with items.
 - `cancel()` only from `PENDING_PAYMENT`.
-- `markAsRefunded()` only from `PAID`, `PROCESSING`, `DELIVERED`.
+- `markAsRefunded()` only from `PAID`, `PROCESSING`, `SHIPPED`, `DELIVERED`.
 - `isPaymentExpired(now)` is true only while status is `PENDING_PAYMENT` and
   `paymentExpiresAt <= now`.
 
@@ -454,7 +458,9 @@ Starts or resumes a payment for an owned order awaiting payment.
 
 Registered only when the `prod` profile is not active
 (`DevPaymentController` and `FakePaymentGateway` are `@Profile("!prod")`).
-In production neither the controller nor the fake gateway bean exists.
+In production neither the controller nor the fake gateway bean exists; the
+`@Profile("prod")` `UnconfiguredPaymentGateway` fails closed with `502` for
+payment operations until a real adapter is configured.
 
 - Body: `{ "outcome": "SUCCESS" }` or `{ "outcome": "FAILURE" }`.
 - Calls `FakePaymentGateway.simulateOutcome(...)` (`PENDING -> SUCCEEDED/FAILED`)
@@ -521,8 +527,9 @@ Contract expectations for a real adapter:
    matching `PaymentProvider` value.
 2. Register it as a Spring bean under the desired profile
    (`@Profile("prod")` or `@ConditionalOnProperty(app.payment.provider=...)`).
-   In `prod` the fake bean is absent, so a real bean is required or the
-   application intentionally fails fast on startup.
+   In `prod` the fake bean is absent; `UnconfiguredPaymentGateway` currently
+   occupies the prod bean slot and fails closed, so replace/override it with a
+   real adapter when the provider integration is implemented.
 3. Configure `app.payment.provider`, `app.payment.currency`,
    `app.payment.payment-ttl` via environment variables
    (`PAYMENT_PROVIDER`, `PAYMENT_CURRENCY`, `PAYMENT_TTL`).
@@ -554,6 +561,12 @@ The order/payment schema is split by module:
   and `deliveries`.
 - `V6__create_payments_and_refunds_tables.sql` creates `payments` and `refunds`.
 - `V7__create_return_tables.sql` creates `return_requests` and `return_items`.
+- `V8__add_integrity_constraints_and_indexes.sql` adds CHECK constraints
+  (non-negative quantities/prices/amounts, `reserved_quantity <= stock_quantity`,
+  enum value checks), FK `inventory_movements.order_id` /
+  `inventory_reservations.order_id` -> `orders(id)` and missing FK indexes.
+  Constraints are declared `NOT VALID` for compatibility with legacy rows;
+  PostgreSQL still enforces them for all new/updated rows.
 
 Key database constraints:
 
@@ -565,8 +578,9 @@ Key database constraints:
   `payment_id`.
 - `deliveries`: unique `order_id`, index on `tracking_number`.
 
-The full `V1`–`V7` set is verified on a clean PostgreSQL 17 database by
-`FlywayMigrationIntegrationTest` together with Hibernate schema validation.
+The full `V1`-`V8` set is verified on a clean PostgreSQL 17 database by
+`FlywayMigrationIntegrationTest` together with Hibernate schema validation and
+checks for the V8 constraints/indexes.
 
 ## 13. Known limitations / MVP trade-offs
 
@@ -576,21 +590,29 @@ The full `V1`–`V7` set is verified on a clean PostgreSQL 17 database by
 - **Address book missing**: there is no `AddressRepository` or address API in
   the project, so checkout accepts a delivery snapshot in the request instead
   of `addressId`.
-- **Unknown cost price**: `InventoryBalance.costPrice` is not populated
-  anywhere (`null`). `InventoryMovement` now accepts `null` cost price for
-  `SALE`; profit analytics already excludes `cost_price IS NULL` rows.
-- **Fake payments are in-memory**: dev data disappears on restart. The
-  production profile needs a real `PaymentGateway` bean; otherwise startup
-  fails by design.
+- **Unknown cost price**: `InventoryBalance.costPrice` is not populated by the
+  catalog API (`null` by default). `InventoryMovement` accepts `null` cost price
+  for `SALE`; profit analytics excludes `cost_price IS NULL` rows and
+  `totalElements` for `PROFIT` counts only products with known cost.
+- **Fake payments are in-memory**: dev/test data disappears on restart. In
+  `prod` the `FakePaymentGateway` bean is absent and `UnconfiguredPaymentGateway`
+  is active: the context starts, but every payment operation fails with `502`
+  until a real `PaymentGateway` adapter is provided (no provider credentials or
+  API contract are currently configured).
 - **Webhook endpoint for real providers** (signature verification, IP
   allowlisting) is not implemented; only the dev simulation endpoint exists.
+  This depends on the chosen provider and is intentionally out of scope until
+  credentials/API documentation are available.
 - **Refund reconciliation**: if the gateway refunds money but the local
   `completeRefund` transaction fails, the refund stays `PENDING` with the
-  amount reserved. There is no background reconciliation job yet; a production
-  integration should poll provider refund statuses and complete/fail them.
-- **Automatic late-capture refund failures** are not retried by a scheduler;
-  calling the same flow again reuses the deterministic `late-refund-*` key.
-- **Tests**: no database/Testcontainers infrastructure exists in the project;
-  coverage is unit tests (Mockito) plus `@WebMvcTest` controller tests.
-  Concurrent DB behavior (locks, uniqueness races) relies on the constraints,
-  lock ordering and service-level state checks described above.
+  amount reserved. `RefundReconciliationScheduler` retries pending refunds via
+  the same `PaymentGateway.refund` idempotency key; a repeated request with the
+  same idempotency key does the same. A definitive provider decline marks the
+  refund `FAILED` and releases the reserved amount; transient errors keep it
+  `PENDING` for a later retry.
+- **Tests**: Testcontainers integration tests cover `Flyway` V1-V8 constraints,
+  inventory reserve/consume/release/expire and concurrent reservation
+  (no overselling), checkout -> payment -> refund flows (including refund of a
+  `SHIPPED` order, idempotent checkout/refund, expired order with late capture),
+  and Redis cache failure fallback. Unit tests cover the remaining domain and
+  web-slice behavior; see `TESTING.md`.

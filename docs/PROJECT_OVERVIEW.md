@@ -48,7 +48,8 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 | Spring Security | starter `spring-boot-starter-security` | `pom.xml` |
 | Bean Validation | starter `spring-boot-starter-validation` | `pom.xml` |
 | PostgreSQL | runtime driver `org.postgresql:postgresql` | `pom.xml` |
-| Flyway | `spring-boot-starter-flyway`, `flyway-database-postgresql`; миграции `V1`–`V7`, `ddl-auto: validate` во всех профилях | `pom.xml`, `src/main/resources/db/migration`, `application.yml` |
+| Flyway | `spring-boot-starter-flyway`, `flyway-database-postgresql`; миграции `V1`–`V8`, `ddl-auto: validate` во всех профилях | `pom.xml`, `src/main/resources/db/migration`, `application.yml` |
+| Spring Boot Actuator | `spring-boot-starter-actuator`; `/actuator/health` открыт для healthcheck | `pom.xml`, `SecurityConfiguration` |
 | JJWT | 0.12.6 (`jjwt-api`, `jjwt-impl`, `jjwt-jackson`) | `pom.xml` |
 | Lombok | optional | `pom.xml` |
 | Maven Wrapper | `mvnw` / `mvnw.cmd` | корень репозитория |
@@ -79,20 +80,20 @@ Spring Boot: бизнес-логика сгруппирована по пред�
 | `cart` | Implemented | Получение корзины, добавление/изменение/удаление позиций |
 | `inventory` | Implemented | Остатки, receipt/write-off/adjustment, threshold, движения, резервации, scheduler |
 | `analytics` | Implemented | Top products (SALES/PROFIT), financial metric (REVENUE/GROSS_PROFIT) |
-| `order` | Partially Implemented | Только entity/enum/DTO; controller/service/repository отсутствуют |
-| `payment` | Partially Implemented | Только entity/enum; API и интеграции отсутствуют |
-| `delivery` | Partially Implemented | Только entity/enum; API и интеграции отсутствуют |
+| `order` | Implemented | Checkout, заказы пользователя, админские статусы, истечение неоплаченных заказов |
+| `payment` | Implemented | Payment/refund flow, идемпотентность, reconciliation PENDING-возвратов; fake gateway в dev/test, fail-closed placeholder в prod |
 | `returns` | Partially Implemented | Только entity/enum; API отсутствует |
 | `loyalty` | Not Implemented | Пустые каталоги `dto/model/repository/service` |
 | `promotion` | Not Implemented | Пустые каталоги `model/repository/service` |
-| `user profile/addresses` | Partially Implemented | Entity/DTO есть, API нет; `firstName/lastName` при регистрации не сохраняются |
+| `user profile/addresses` | Partially Implemented | Entity/DTO есть, API профиля/адресов нет; `firstName/lastName` сохраняются в `user_profiles` при регистрации |
 
 ### Подтверждённые количественные факты
 
-- **12 REST-контроллеров**.
+- **12 REST-контроллеров** (плюс dev-контроллер симуляции платежей).
 - **35 HTTP mappings** (подробная таблица — в [API_DOCUMENTATION.md](API_DOCUMENTATION.md)).
-- **321 автоматический тест** в 43 классах проходит командой
-  `.\mvnw.cmd verify` (включая Testcontainers PostgreSQL/Redis и Flyway-миграции).
+- **355 автоматических тестов** в 50 классах проходят командой
+  `.\mvnw.cmd verify` (включая Testcontainers PostgreSQL/Redis, Flyway V1–V8,
+  inventory/checkout/payment/refund и fallback при недоступности Redis).
 
 ## 5. Карта документации
 
