@@ -1,6 +1,7 @@
 package com.example.mens_clothing_store.inventory.model;
 
 import com.example.mens_clothing_store.catalog.model.ProductVariant;
+import com.example.mens_clothing_store.common.exception.InventoryConflictException;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -83,7 +84,7 @@ public class InventoryReservation {
         validateActive();
 
         if (expiresAt.isAfter(now)) {
-            throw new IllegalStateException(
+            throw new InventoryConflictException(
                     "Reservation has not expired"
             );
         }
@@ -95,7 +96,7 @@ public class InventoryReservation {
         validateActive();
 
         if (!expiresAt.isAfter(now)) {
-            throw new IllegalStateException(
+            throw new InventoryConflictException(
                     "Reservation has expired"
             );
         }
@@ -105,7 +106,7 @@ public class InventoryReservation {
 
     private void validateActive() {
         if (status != ReservationStatus.ACTIVE) {
-            throw new IllegalStateException(
+            throw new InventoryConflictException(
                     "Reservation is not active"
             );
         }

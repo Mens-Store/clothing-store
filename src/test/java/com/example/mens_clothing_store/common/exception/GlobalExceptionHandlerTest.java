@@ -90,6 +90,24 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.path").value("/probe/email-conflict"));
     }
 
+    @Test
+    void inventoryConflictReturnsStructuredConflict() throws Exception {
+        mockMvc.perform(get("/probe/inventory-conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("Reservation is not active"))
+                .andExpect(jsonPath("$.path").value("/probe/inventory-conflict"));
+    }
+
+    @Test
+    void dataIntegrityViolationReturnsStructuredConflictWithoutLeakingCause() throws Exception {
+        mockMvc.perform(get("/probe/data-integrity"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("Request conflicts with existing data"))
+                .andExpect(jsonPath("$.path").value("/probe/data-integrity"));
+    }
+
     @RestController
     static class ProbeController {
 
@@ -116,6 +134,18 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/probe/email-conflict")
         String emailConflict() {
             throw new EmailAlreadyExistsException("Email already exists");
+        }
+
+        @GetMapping("/probe/inventory-conflict")
+        String inventoryConflict() {
+            throw new InventoryConflictException("Reservation is not active");
+        }
+
+        @GetMapping("/probe/data-integrity")
+        String dataIntegrity() {
+            throw new org.springframework.dao.DataIntegrityViolationException(
+                    "could not execute statement; duplicate key value violates unique constraint"
+            );
         }
     }
 }
